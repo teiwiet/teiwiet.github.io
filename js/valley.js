@@ -96,8 +96,6 @@
   const fireX = 311;
   const wallX = fireX + 51;
   const stopX = wallX - 13;
-  const stepCount = 12;
-  const stepLength = (stopX - pierX) / stepCount;
 
   // Come down onto the grass in front of the fire, then turn back to the wall.
   function groundY(x) {
@@ -105,29 +103,47 @@
     return bank + 11 * smooth((x - fireX + 50) / 32) * smooth((stopX - x) / 26);
   }
 
-  // The planted boot stays at a fixed point on the path. Its partner
-  // travels between two contacts, clearing the ground in the middle.
-  function contact(n) {
-    const inset = n < 0 ? 3 : n >= stepCount ? -3 : 0;
-    return (n + 0.5) * stepLength + inset;
+  // 56 px cells, facing left. Feet are registered at (24, 52) in each cell.
+  // Cells 0–15 form one two-step cycle. 16–19 are the turn and short step.
+  const sheet = new Image();
+  sheet.src = "/pictures/knight-walk.png";
+  ctx.imageSmoothingEnabled = false;
+  const cell = 56;
+  const cycle = 16;
+  const crossing = 5 * cycle;
+  const leavePier = 0.02, reachWall = 0.79, turnTime = 0.05;
+  const travelTime = reachWall - leavePier - 2 * turnTime;
+  const turnFrames = [16, 17, 18, 17, 16, 19];
+
+  function walkKnight(p, travel, outbound) {
+    // Advance the pose and the sprite origin together. On the return trip
+    // play the same gait forward, even though scene time runs backwards.
+    const index = round(travel * crossing);
+    const x = mix(pierX, stopX, index / crossing);
+    let frame = (outbound ? index : crossing - index) % cycle;
+    let right = outbound;
+    const turn = Math.min(p - leavePier, reachWall - p) / turnTime;
+    if (turn < 1) {
+      const pose = Math.floor(turn * turnFrames.length);
+      // The knight already faces the pier when rising from the wall.
+      frame = outbound || pose === turnFrames.length - 1 ? turnFrames[pose] : 16;
+      right = outbound && pose >= 3;
+    }
+    ctx.save();
+    ctx.translate(snap(x), snap(groundY(x)));
+    if (right) ctx.scale(-1, 1);
+    box(-14, -1, 29, 2, "#0d182886");
+    ctx.drawImage(sheet, frame * cell, 0, cell, cell, -24, -52, cell, cell);
+    ctx.restore();
   }
 
-  function leg(far, phase, bend, hip, facingRight) {
-    const step = Math.floor(phase);
-    const swing = step % 2 === Number(far);
-    const u = phase - step;
-    const anchor = swing
-      ? mix(contact(step - 1), contact(step + 1), smooth(u))
-      : contact(step);
-    const lift = swing ? 4 * sin(PI * u) ** 2 : 0;
-    // The leading boot extends first, then the other tucks under the knee.
+  // Keep the original poses for fishing and leaning back against the wall.
+  function restingLeg(far, bend, hip, atWall) {
+    const stance = atWall ? (far ? -8.5 : 5.5) : (far ? -5.5 : 8.5);
     const settle = far ? smooth(bend / 0.85) : smooth((bend - 0.2) / 0.8);
-    const foot = mix(phase * stepLength - anchor, far ? -23 : -11, settle);
-    // Keep the support foot planted as the path curves around the stone ring.
-    const origin = facingRight ? pierX : stopX;
-    const sign = facingRight ? 1 : -1;
-    const rise = groundY(origin + sign * anchor) - groundY(origin + sign * phase * stepLength);
-    const heel = -4 - lift + rise * (1 - bend);
+    const foot = mix(stance, far ? -23 : -11, settle);
+    const rise = groundY(stopX + stance) - groundY(stopX);
+    const heel = -4 + (atWall ? rise * (1 - bend) : 0);
 
     // Solve for the forward-facing knee of two equal length leg segments.
     const startX = far ? 1 : -1;
@@ -164,30 +180,23 @@
   }
 
   function knight(t, p, direction) {
-    // Ease into the first step and brake before lowering onto the grass.
-    const u = clamp((p - 0.05) / 0.74);
-    const edgeTime = Math.min(u, 1 - u);
-    const distance = (edgeTime < 0.1 ? 5 * edgeTime ** 2 : edgeTime - 0.05) / 0.9;
-    const walk = u < 0.5 ? distance : 1 - distance;
-    const bend = smooth((p - 0.79) / 0.18);
+    const travel = clamp((p - leavePier - turnTime) / travelTime);
+    if (p >= leavePier && p <= reachWall && sheet.complete && sheet.naturalWidth) {
+      walkKnight(p, travel, direction > 0);
+      return;
+    }
+    const bend = smooth((p - reachWall) / 0.18);
     const lean = smooth((p - 0.88) / 0.12);
-    // Face left at both rest stops. Only the outward walk faces right.
-    const turn = direction > 0
-      ? smooth((p - 0.02) / 0.05) * (1 - smooth((p - 0.75) / 0.04))
-      : 0;
-    const facingRight = turn > 0.5;
-    const profile = abs(2 * turn - 1);
-    const phase = (facingRight ? walk : 1 - walk) * stepCount;
-    const stride = -cos(phase * PI) * smooth(walk * 10) * smooth((1 - walk) * 10);
-    const x = mix(pierX, stopX, walk) + 3 * bend;
+    const atWall = p >= reachWall;
+    const x = mix(pierX, stopX, travel) + 3 * bend;
     const y = groundY(x);
-    const hip = mix(-24.5 - 1.5 * sin(phase * PI) ** 2, -5, bend);
+    const hip = mix(-24.5, -5, bend);
     const lift = 0.5 * sin(t * 2);
     const shoulder = hip - 15 + lift;
     // In local coordinates positive x is behind the knight. Slide his
     // shoulders back against the masonry only once his weight is down.
     const back = 6 * lean - 2 * sin(PI * bend);
-    const fishing = 1 - smooth(p / 0.03);
+    const fishing = 1 - smooth(p / leavePier);
     if (fishing) {
       ctx.globalAlpha = fishing;
       fish(t, lift);
@@ -196,11 +205,10 @@
 
     ctx.save();
     ctx.translate(snap(x), snap(y));
-    if (facingRight) ctx.scale(-1, 1);
     box(-12 - 16 * bend, -1, 29 + round(16 * bend), 2, "#0d182886");
 
-    leg(true, phase, bend, hip, facingRight);
-    leg(false, phase, bend, hip, facingRight);
+    restingLeg(true, bend, hip, atWall);
+    restingLeg(false, bend, hip, atWall);
     // The plates follow the line from waist to shoulders.
     for (let i = 0; i < 16; i++) {
       const shift = back * (1 - i / 15);
@@ -214,25 +222,24 @@
     const length = -shoulder - 6 * (1 - bend);
     for (let i = 0; i < length; i++) {
       const v = i / length;
-      const flutter = 7 + 3 * abs(stride) + 2 * sin(3 * v + t * 2);
-      const inside = mix(2 + 2 * v, 4 + 3 * (1 - v), bend);
+      const flutter = 7 + 2 * sin(3 * v + t * 2);
+      const left = mix(2 + 2 * v, 4 + 3 * (1 - v), bend);
       const outside = mix(10 + v * flutter, 11 + 10 * v ** 9, bend);
-      const width = round(outside - inside);
-      const left = inside - 9 * (1 - profile);
+      const width = round(outside - left);
       box(left, shoulder + i, width, 1, ink);
       box(left + 1, shoulder + i, width - 2, 1, wine);
       box(left + width - 3, shoulder + i, 2, 1, rust);
       box(left + width * 0.4, shoulder + i, 1, 1, "#b04431");
     }
 
-    helmet(back - 5 - 2 * profile, shoulder - 9, bend > 0);
+    helmet(back - 7, shoulder - 9, bend > 0);
     box(back - 6, shoulder - 1, 13, 3, wine);
     box(back - 5, shoulder - 1, 10, 1, rust);
 
-    // Counter-swing the near arm, then rest the forearm on the raised knee.
-    const elbowX = mix(-2 + stride * 4, -3, bend);
+    // Rest the forearm on the raised knee.
+    const elbowX = mix(-2, -3, bend);
     const elbowY = shoulder + 12 - 8 * bend;
-    const handX = mix(mix(-4 + stride * 7, -13, bend), -14, fishing);
+    const handX = mix(mix(-4, -13, bend), -14, fishing);
     const handY = shoulder + mix(17 - 10 * bend, 9, fishing);
     limb(back, shoulder + 4, elbowX, elbowY, 6);
     limb(elbowX, elbowY, handX, handY, 5);
