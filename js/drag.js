@@ -10,7 +10,7 @@ function makeDraggable(windowEl, headerEl) {
   if (ctrls) ctrls.style.cursor = "default";
 
   headerEl.addEventListener("mousedown", (e) => {
-    if (e.button !== 0) return;                           // chỉ chuột trái
+    if (mobileMode.matches || e.button !== 0) return;                           // chỉ chuột trái
     if (e.target.closest(".title-bar-controls")) return;  // bấm nút thì đừng kéo
 
     e.preventDefault();

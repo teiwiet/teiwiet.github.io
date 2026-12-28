@@ -3,7 +3,6 @@ const musicDesktopIcon = document.getElementById("musicDesktopIcon");
 const musicWindow = document.getElementById("musicWindow");
 const closeMusic = document.getElementById("closeMusic");
 
-const taskbarItems = document.getElementById("taskbarItems");
 
 const videoPlayer = document.getElementById("videoPlayer");
 const nowPlayingText = document.getElementById("nowPlayingText");
@@ -43,7 +42,6 @@ let musicIndexLoaded = false;
 
 let currentIndex = 0;
 let loadedIndex = -1; // bài đang nằm trong video (để khỏi nạp lại, giữ buffer)
-let taskbarMusicBtn = null;
 const thumbTargets = [];
 
 // ===== PARSE TÊN BÀI =====
@@ -242,33 +240,8 @@ function openMusicWindow() {
     // autoplay hợp lệ vì nằm trong click event
     videoPlayer.play().catch(err => console.log("Play blocked:", err));
 
-    createTaskbarButton();
-}
-
-// ===== CREATE TASKBAR BUTTON =====
-function createTaskbarButton() {
-    if (taskbarMusicBtn) return;
-
-    taskbarMusicBtn = document.createElement("button");
-    taskbarMusicBtn.textContent = "🎵 Music";
-
-    taskbarMusicBtn.onclick = () => {
-        if (musicWindow.style.display === "none") {
-            musicWindow.style.display = "flex";
-        } else {
-            musicWindow.style.display = "none";
-        }
-    };
-
-    taskbarItems.appendChild(taskbarMusicBtn);
-}
-
-// ===== REMOVE TASKBAR BUTTON =====
-function removeTaskbarButton() {
-    if (taskbarMusicBtn) {
-        taskbarMusicBtn.remove();
-        taskbarMusicBtn = null;
-    }
+    bringToFront(musicWindow);
+    addTaskbarBtn(musicWindow, "🎵 Music");
 }
 
 // ===== CLOSE WINDOW =====
@@ -277,7 +250,7 @@ closeMusic.onclick = () => {
     videoPlayer.pause();
     videoPlayer.currentTime = 0;
 
-    removeTaskbarButton();
+    removeTaskbarBtn(musicWindow);
 };
 
 // ===== DESKTOP ICON =====

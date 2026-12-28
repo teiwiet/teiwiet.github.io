@@ -1,0 +1,162 @@
+/* Loaded only on narrow screens and touch tablets (see index.html). */
+:root {
+  --bar-height: calc(52px + env(safe-area-inset-bottom, 0px));
+  --work-height: calc(100vh - var(--bar-height) - var(--keyboard-height, 0px));
+}
+@supports (height: 100dvh) {
+  :root { --work-height: calc(100dvh - var(--bar-height) - var(--keyboard-height, 0px)); }
+}
+
+html, body { overflow: hidden; }
+body { height: var(--work-height); }
+#desktop {
+  box-sizing: border-box;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  align-content: start;
+  justify-items: center;
+  gap: 18px 4px;
+  padding: 24px 12px;
+  overflow-y: auto;
+}
+#desktop .icon {
+  position: relative;
+  z-index: 6;
+  padding: 6px 0;
+  touch-action: manipulation;
+}
+#desktop .icon a { font: 15px/1.3 Arial, sans-serif; text-shadow: 1px 1px #003838; }
+#desktop .icon img { image-rendering: pixelated; }
+.duck-bubble { z-index: 7; }
+.boot-bottom { max-width: 85%; bottom: 12%; }
+
+/* Window geometry on desktop is set inline by the drag and resize handlers. */
+body > .window {
+  position: fixed;
+  box-sizing: border-box;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: var(--work-height) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  flex-direction: column;
+  overflow: hidden;
+}
+.window > .title-bar {
+  flex: none;
+  box-sizing: border-box;
+  height: 48px;
+  padding: 4px 5px 4px 10px;
+  cursor: default !important;
+}
+.window .title-bar-text {
+  font-size: 15px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.window .title-bar-controls { flex: none; gap: 5px; }
+.window .title-bar-controls button {
+  min-width: 40px;
+  min-height: 40px;
+  background-position: center !important;
+}
+.window button[aria-label="Maximize"], .resize-handle { display: none; }
+
+#taskbar {
+  bottom: var(--keyboard-height, 0px);
+  height: var(--bar-height);
+  padding-bottom: calc(2px + env(safe-area-inset-bottom, 0px));
+}
+#startButton, #taskbar .theme-tray, #clock { height: 42px; box-sizing: border-box; }
+#startButton::before { top: 11px; }
+#taskbar .theme-tray { padding: 0; }
+#taskbar .theme-toggle-btn { min-width: 40px; height: 38px; font-size: 19px; }
+#clock { min-width: 50px; font-size: 13px; }
+#taskbarItems {
+  min-width: 0;
+  height: 44px;
+  padding: 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+#taskbarItems::-webkit-scrollbar { display: none; }
+#taskbarItems button { flex: none; height: 40px; max-width: 118px; font-size: 13px; }
+#startMenu {
+  bottom: calc(var(--bar-height) + var(--keyboard-height, 0px));
+  max-height: var(--work-height);
+  width: min(245px, 98%);
+  font-size: 15px;
+}
+#startMenu .start-menu-items { overflow-y: auto; }
+#startMenu .start-menu-item { min-height: 38px; }
+
+#cvWindow .window-body, #docsWindow .window-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+#cvWindow .mobile-cv-link, .project-links .link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  font-size: 15px;
+}
+#cvWindow iframe { flex: 1; min-height: 0; margin-top: 6px; }
+#docsGrid { flex: 1; min-height: 0; justify-content: space-evenly; }
+#docsGrid .docs-item { width: 112px; }
+#docsGrid .docs-item span { font-size: 14px; }
+#projectWindow .window-body { min-height: 0; flex: 1; }
+#projectContent {
+  height: 100%;
+  max-height: none;
+  font: 15px/1.45 Arial, sans-serif;
+  overflow-wrap: anywhere;
+}
+#projectContent fieldset, .project-headtext { min-width: 0; }
+#projectContent .tag { font-size: 13px; }
+
+#blogWindow .blog-list-wrapper, .playlist-wrapper { min-height: 0; }
+#blogWindow .blog-item { min-height: 32px; justify-content: center; font-size: 14px; }
+#blogWindow .blog-content-col { min-height: 0; }
+#blogContent {
+  min-width: 0;
+  padding: 8px 14px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+#blogContent h1 { font-size: 22px; }
+#blogContent table { display: block; overflow-x: auto; }
+
+#musicNowPlayingBar { min-width: 0; cursor: default !important; }
+.video-wrapper { min-height: 0; }
+.video-controls {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+.video-controls button { min-width: 0; height: 40px; padding: 0; font-size: 16px; }
+#volumeSlider { grid-column: 1 / -1; width: 100%; height: 26px; margin: 0; }
+.playlist { font-size: 14px; }
+#terminalInput { min-width: 0; font-size: 16px; height: 36px; }
+.terminal-inputline { flex: none; }
+#terminalScreen { font-size: 14px; }
+
+@media (max-width: 600px) and (orientation: portrait), (max-width: 510px) {
+  #blogWindow .blog-layout { flex-direction: column; }
+  #blogWindow .blog-list-col { width: auto; flex: 0 0 min(105px, 24%); }
+  .player-layout { flex-direction: column-reverse; }
+  .playlist-col { width: auto; flex: 1; min-height: 0; }
+  .player-col { flex: 0 1 min(55%, calc(56vw + 84px)); min-height: 86px; }
+}
+@media (max-height: 420px) {
+  .boot-center { margin-bottom: 62px; }
+  .boot-bottom { bottom: 5%; }
+  .video-controls { padding: 2px; }
+  #musicNowPlayingBar { display: none; }
+}

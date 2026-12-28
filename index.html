@@ -3,9 +3,11 @@
 
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
   <title>Teiwiet</title>
   <link rel="stylesheet" href="https://unpkg.com/98.css" />
   <link rel="stylesheet" href="/style.css" />
+  <link id="mobileStyles" rel="stylesheet" href="/mobile.css" media="(max-width: 760px), (max-width: 1024px) and (pointer: coarse)" />
   <script src="https://unpkg.com/marked@12.0.0/marked.min.js"></script>
     <link rel="icon" type="image/x-icon" sizes="32x32" href="/pictures/favicon-32x32.png" />
 </head>
@@ -82,7 +84,7 @@
         <!-- Video + điều khiển bên phải -->
         <div class="player-col">
           <div class="video-wrapper">
-            <video id="videoPlayer" controls preload="auto"></video>
+            <video id="videoPlayer" playsinline controls preload="auto"></video>
           </div>
 
           <div class="video-controls">
@@ -110,7 +112,8 @@
       </div>
     </div>
     <div class="window-body" style="padding:0;">
-      <iframe src="/CV.pdf" style="width:100%; height:100%; border:none;">
+      <a class="mobile-cv-link link-btn" href="/CV.pdf" target="_blank" rel="noopener" hidden>Open CV (PDF) ↗</a>
+      <iframe title="Viet Tran CV" src="/CV.pdf" style="width:100%; height:100%; border:none;">
       </iframe>
     </div>
 
@@ -180,7 +183,7 @@
         </div>
         <div class="blog-content-col sunken-panel">
           <div class="blog-content markdown-body" id="blogContent">
-            <p style="color:gray">Chọn một bài viết bên trái để đọc…</p>
+            <p style="color:gray">Chọn một bài viết để đọc…</p>
           </div>
         </div>
       </div>
@@ -219,6 +222,7 @@
     <div class="taskbar-clock" id="clock"></div>
   </div>
 
+  <script src="/js/mobile.js"></script>
   <script src="/js/drag.js"></script>
   <script src="/js/resize.js"></script>
   <script src="/js/duck.js"></script>

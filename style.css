@@ -390,6 +390,8 @@ body {
 .resize-se { bottom: -4px; right: -4px; width: 14px; height: 14px; cursor: nwse-resize; z-index: 11; }
 .resize-sw { bottom: -4px; left: -4px; width: 14px; height: 14px; cursor: nesw-resize; z-index: 11; }
 
+#docsWindow, #projectWindow { flex-direction: column; }
+
 /* ===== MY DOCUMENTS (explorer) ===== */
 .docs-menubar {
     display: flex;

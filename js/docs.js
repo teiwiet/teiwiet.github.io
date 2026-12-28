@@ -109,14 +109,18 @@ function addTaskbarBtn(win, label) {
   const btn = document.createElement("button");
   btn.textContent = label;
   btn.onclick = () => {
-    if (win.style.display === "none") {
-      win.style.display = "block";
+    const covered = Array.from(document.querySelectorAll(".window")).some(other =>
+      other.style.display !== "none" && Number(other.style.zIndex) > Number(win.style.zIndex)
+    );
+    if (win.style.display === "none" || covered) {
+      win.style.display = "flex";
       bringToFront(win);
     } else {
       win.style.display = "none";
     }
   };
   tbItems.appendChild(btn);
+  if (mobileMode.matches) tbItems.scrollLeft = tbItems.scrollWidth;
   win._tbBtn = btn;
   return btn;
 }
@@ -139,10 +143,11 @@ function renderDocsGrid() {
       '<img src="' + FOLDER_ICON + '" alt="">' +
       '<span>' + p.name + '</span>';
 
-    // 1 click chọn (highlight), double click mở
+    // Trên điện thoại chỉ cần chạm một lần.
     item.onclick = () => {
       docsGrid.querySelectorAll(".docs-item").forEach(el => el.classList.remove("selected"));
       item.classList.add("selected");
+      if (mobileMode.matches) openProject(p.id);
     };
     item.ondblclick = () => openProject(p.id);
 
@@ -159,6 +164,7 @@ function renderDocsGrid() {
   secret.onclick = () => {
     docsGrid.querySelectorAll(".docs-item").forEach(el => el.classList.remove("selected"));
     secret.classList.add("selected");
+    if (mobileMode.matches) secret.ondblclick();
   };
   secret.ondblclick = () => openTextFile("secret.txt", "i'm single");
   docsGrid.appendChild(secret);
@@ -173,7 +179,7 @@ function openTextFile(filename, content) {
   projectContent.querySelector(".txt-file").textContent = content;
   projectContent.scrollTop = 0;
 
-  projectWindow.style.display = "block";
+  projectWindow.style.display = "flex";
   projectWindow.style.top = "140px";
   projectWindow.style.left = "340px";
   bringToFront(projectWindow);
@@ -228,7 +234,7 @@ function openProject(id) {
   projectContent.innerHTML = html;
   projectContent.scrollTop = 0;
 
-  projectWindow.style.display = "block";
+  projectWindow.style.display = "flex";
   projectWindow.style.top = "90px";
   projectWindow.style.left = "300px";
   bringToFront(projectWindow);
@@ -237,7 +243,7 @@ function openProject(id) {
 
 // ===== MỞ / ĐÓNG MY DOCUMENTS =====
 function openDocsWindow() {
-  docsWindow.style.display = "block";
+  docsWindow.style.display = "flex";
   if (!docsWindow.style.left) {
     docsWindow.style.left = "160px";
     docsWindow.style.top = "80px";
