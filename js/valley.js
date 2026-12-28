@@ -92,16 +92,27 @@
     }
   }
 
+  const pierX = 145;
+  const fireX = 311;
+  const wallX = fireX + 51;
+  const stopX = wallX - 13;
+  const stepCount = 12;
+  const stepLength = (stopX - pierX) / stepCount;
+
+  // Come down onto the grass in front of the fire, then turn back to the wall.
+  function groundY(x) {
+    const bank = 171 + 3 * smooth((x - 225) / 40);
+    return bank + 11 * smooth((x - fireX + 50) / 32) * smooth((stopX - x) / 26);
+  }
+
   // The planted boot stays at a fixed point on the path. Its partner
   // travels between two contacts, clearing the ground in the middle.
-  const stepLength = 16;
-  const stepCount = 8;
   function contact(n) {
     const inset = n < 0 ? 3 : n >= stepCount ? -3 : 0;
     return (n + 0.5) * stepLength + inset;
   }
 
-  function leg(far, phase, bend, hip) {
+  function leg(far, phase, bend, hip, facingRight) {
     const step = Math.floor(phase);
     const swing = step % 2 === Number(far);
     const u = phase - step;
@@ -112,7 +123,11 @@
     // The leading boot extends first, then the other tucks under the knee.
     const settle = far ? smooth(bend / 0.85) : smooth((bend - 0.2) / 0.8);
     const foot = mix(phase * stepLength - anchor, far ? -23 : -11, settle);
-    const heel = -4 - lift;
+    // Keep the support foot planted as the path curves around the stone ring.
+    const origin = facingRight ? pierX : stopX;
+    const sign = facingRight ? 1 : -1;
+    const rise = groundY(origin + sign * anchor) - groundY(origin + sign * phase * stepLength);
+    const heel = -4 - lift + rise * (1 - bend);
 
     // Solve for the forward-facing knee of two equal length leg segments.
     const startX = far ? 1 : -1;
@@ -156,14 +171,16 @@
     const walk = u < 0.5 ? distance : 1 - distance;
     const bend = smooth((p - 0.79) / 0.18);
     const lean = smooth((p - 0.88) / 0.12);
-    // Turn during the slow part at either end, keeping the cloak behind the body.
-    const turn = direction > 0 ? smooth((p - 0.02) / 0.05) : smooth((p - 0.75) / 0.04);
+    // Face left at both rest stops. Only the outward walk faces right.
+    const turn = direction > 0
+      ? smooth((p - 0.02) / 0.05) * (1 - smooth((p - 0.75) / 0.04))
+      : 0;
     const facingRight = turn > 0.5;
     const profile = abs(2 * turn - 1);
     const phase = (facingRight ? walk : 1 - walk) * stepCount;
     const stride = -cos(phase * PI) * smooth(walk * 10) * smooth((1 - walk) * 10);
-    const x = 145 + stepLength * stepCount * walk - 3 * bend;
-    const y = 171 + 3 * smooth((walk - 0.6) / 0.4);
+    const x = mix(pierX, stopX, walk) + 3 * bend;
+    const y = groundY(x);
     const hip = mix(-24.5 - 1.5 * sin(phase * PI) ** 2, -5, bend);
     const lift = 0.5 * sin(t * 2);
     const shoulder = hip - 15 + lift;
@@ -182,8 +199,8 @@
     if (facingRight) ctx.scale(-1, 1);
     box(-12 - 16 * bend, -1, 29 + round(16 * bend), 2, "#0d182886");
 
-    leg(true, phase, bend, hip);
-    leg(false, phase, bend, hip);
+    leg(true, phase, bend, hip, facingRight);
+    leg(false, phase, bend, hip, facingRight);
     // The plates follow the line from waist to shoulders.
     for (let i = 0; i < 16; i++) {
       const shift = back * (1 - i / 15);
@@ -232,57 +249,59 @@
     ctx.restore();
   }
 
-  // Broken courses of stone behind the path, with a straight edge at x=260.
+  // The intact edge faces the fire. The broken courses taper into the forest.
   const masonry = [
-    [246, 14],
-    [236, 13, 11],
-    [237, 8, 15],
-    [234, 7, 10, 9],
-    [226, 7, 13, 14],
-    [225, 7, 10, 11, 7],
-    [218, 9, 9, 10, 14]
+    [14],
+    [11, 13],
+    [15, 8],
+    [9, 10, 7],
+    [14, 13, 7],
+    [7, 11, 10, 7],
+    [14, 10, 7, 7]
   ];
   function wall(dusk) {
     const stone = ["#677371", "#697574", "#536367", "#606c70"];
-    box(218, 170, 47, 3, "#22282f84");
-    masonry.forEach(([start, ...blocks], row) => {
-      let x = start;
+    ctx.save();
+    ctx.translate(wallX, 0);
+    box(-5, 170, 43, 3, "#22282f84");
+    masonry.forEach((blocks, row) => {
+      let x = 0;
       const y = 131 + row * 6;
       blocks.forEach((width, i) => {
         box(x, y + 1, width, 6, "#2b383d");
         box(x + 1, y, width - 2, 6, stone[(row * 3 + i) % 4]);
-        box(x + 1, y, width - 3, 1, "#99a198");
-        box(x + 1, y + 4, width - 3, 2, "#48565a");
-        box(x + width - 2, y + 1, 1, 4, "#82918b");
-        box(x + 2 + row % 3, y + 2, 2, 1, "#4a565a");
-        if (i === 0) {
-          box(x, y, 5 + row % 3, 2, "#566341");
-          box(x + 2, y - 1, 4, 1, "#849151");
-          box(x + 1, y + 2, 2, 2 + row % 3, "#3e533c");
-        }
+        box(x + 2, y, width - 3, 1, "#99a198");
+        box(x + 2, y + 4, width - 3, 2, "#48565a");
+        box(x + 1, y + 1, 1, 4, "#82918b");
         x += width;
+        box(x - 4 - row % 3, y + 2, 2, 1, "#4a565a");
       });
+      const moss = 5 + row % 3;
+      box(x - moss, y, moss, 2, "#566341");
+      box(x - 6, y - 1, 4, 1, "#849151");
+      box(x - 3, y + 2, 2, 2 + row % 3, "#3e533c");
       ctx.globalAlpha = dusk;
-      box(start, y, 260 - start, 6, "#1c19386b");
-      box(258, y + 1, 2, 4, "#f69853a6");
+      box(0, y, x, 6, "#1c19386b");
+      box(0, y + 1, 2, 4, "#f69853a6");
       ctx.globalAlpha = 1;
     });
     // Loose stones and grass soften the base.
-    box(215, 169, 14, 4, "#424d4e");
-    box(217, 167, 7, 4, "#727a71");
-    box(218, 166, 4, 1, "#999d89");
-    box(225, 164, 5, 6, "#536053");
-    box(223, 163, 6, 2, "#687643");
+    box(24, 169, 14, 4, "#424d4e");
+    box(29, 167, 7, 4, "#727a71");
+    box(31, 166, 4, 1, "#999d89");
+    box(26, 164, 5, 6, "#536053");
+    box(27, 163, 6, 2, "#687643");
     for (let i = 0; i < 14; i++) {
-      const x = 216 + i * 11 % 37;
+      const x = 4 + i * 13 % 33;
       box(x, 171 - i % 3, 1, 3 + i % 3, "#43553c");
-      box(x + 1, 172, 2, 1, "#697341");
+      box(x - 2, 172, 2, 1, "#697341");
     }
+    ctx.restore();
   }
 
   function campfire(t, dusk) {
     ctx.save();
-    ctx.translate(311, 169);
+    ctx.translate(fireX, 169);
     const pulse = sin(t * 9) + 0.5 * sin(t * 17);
     const glow = ctx.createRadialGradient(0, -5, 2, 0, -5, 54);
     glow.addColorStop(0, "#ff9826");
@@ -311,7 +330,7 @@
   }
 
   // Use elapsed time during the walk and return to 12 fps for the quiet scene.
-  const duration = 4000;
+  const duration = 5500;
   const target = () => Number(document.body.classList.contains("dark"));
   let progress = target();
   let animation, idleTimer;
