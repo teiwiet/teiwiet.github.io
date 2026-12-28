@@ -324,7 +324,7 @@ body {
 }
 /* The shoreline meets the taskbar. Leave the rest of the desktop clear. */
 @media (prefers-reduced-motion: no-preference) {
-    body { transition: background-color 5.5s ease-in-out; }
+    body { transition: background-color 8s ease-in-out; }
 }
 #valley {
     position: fixed;

@@ -9,7 +9,6 @@
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const ember = "#ffb45a";
   const clamp = x => Math.max(0, Math.min(1, x));
-  const mix = (a, b, t) => a + (b - a) * t;
   const snap = x => round(x * 2) / 2;
   function smooth(t) {
     const u = clamp(t);
@@ -85,10 +84,21 @@
   // Row 1: walk 0–15, turn 16–19. Row 2: fishing 20–26, rest 27–39.
   const sheet = new Image();
   ctx.imageSmoothingEnabled = false;
-  const cycle = 16;
-  const crossing = 5 * cycle;
-  const leavePier = 0.04, reachWall = 0.79, turnTime = 0.05;
-  const travelTime = reachWall - leavePier - 2 * turnTime;
+  // Time (ms) and distance (px) for the 16 poses of a limping stride.
+  // Linger on the sound leg, drag the other boot, then get off it quickly.
+  // The final entry is the next heel strike, 34 px farther along the bank.
+  const stride = [
+    [0, 0],   [55, 3],   [105, 6],  [160, 9],
+    [215, 11], [275, 13], [340, 15], [415, 16],
+    [500, 17], [585, 18], [660, 19], [725, 21],
+    [785, 23], [840, 25], [895, 28], [945, 31], [1000, 34]
+  ];
+  const [strideMs, stridePx] = stride[stride.length - 1];
+  const travelMs = (stopX - pierX) / stridePx * strideMs;
+  const rodMs = 280, turnMs = 320, sitMs = 1080;
+  const duration = rodMs + 2 * turnMs + travelMs + sitMs;
+  const leavePier = rodMs / duration, turnTime = turnMs / duration;
+  const reachWall = 1 - sitMs / duration;
   const turnFrames = [16, 17, 18, 17, 16, 19];
   const idleFire = [37, 38, 37, 38, 39, 38, 37, 37];
 
@@ -103,12 +113,17 @@
   }
 
   function walkKnight(p, outbound) {
-    // Advance the pose and the sprite origin together. On the return trip
-    // play the same gait forward, even though scene time runs backwards.
-    const travel = clamp((p - leavePier - turnTime) / travelTime);
-    const index = round(travel * crossing);
-    const x = mix(pierX, stopX, index / crossing);
-    let frame = (outbound ? index : crossing - index) % cycle;
+    // Select the nearest authored pose. Drive the feet and body from
+    // the same distance so the planted boot stays put during the limp.
+    const ms = Math.min(travelMs, Math.max(0, p * duration - rodMs - turnMs));
+    const cycle = Math.floor(ms / strideMs);
+    const within = ms % strideMs;
+    const last = stride.length - 1;
+    let i = 0;
+    while (i < last && within >= (stride[i][0] + stride[i + 1][0]) / 2) i++;
+    const x = pierX + cycle * stridePx + stride[i][1];
+    // Read the poses forward on the way back as scene time runs backwards.
+    let frame = (outbound ? i : last - i) % last;
     let right = outbound;
     const turn = Math.min(p - leavePier, reachWall - p) / turnTime;
     if (turn < 1) {
@@ -222,7 +237,6 @@
   }
 
   // Use elapsed time during the walk and return to 12 fps for the quiet scene.
-  const duration = 5500;
   const target = () => Number(document.body.classList.contains("dark"));
   let progress = target();
   let animation, idleTimer;
