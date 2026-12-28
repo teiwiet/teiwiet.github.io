@@ -9,6 +9,7 @@
 
 html, body { overflow: hidden; }
 body { height: var(--work-height); }
+#valley { width: min(82vw, 92vh, 600px); }
 #desktop {
   box-sizing: border-box;
   height: 100%;

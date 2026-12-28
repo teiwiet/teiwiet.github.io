@@ -322,28 +322,35 @@ body {
     80%  { opacity: 1; transform: translateY(0); }
     100% { opacity: 0; transform: translateY(-8px); }
 }
+/* The shoreline meets the taskbar. Leave the rest of the desktop clear. */
+@media (prefers-reduced-motion: no-preference) {
+    body { transition: background-color 3s ease-in-out; }
+}
 #valley {
     position: fixed;
-    inset: 0 0 var(--bar-height, 34px);
+    right: 0;
+    bottom: var(--bar-height, 34px);
+    width: min(52vw, 94vh, 920px);
+    aspect-ratio: 2 / 1;
     pointer-events: none;
-    overflow: hidden;
-    background: #131935;
+    --dusk: 0;
 }
-#valley > * {
-    inset: 0;
+#valley::before, #valley img, #valley canvas {
     position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
-    object-fit: cover;
-    object-position: var(--camera, 47%) 65%;
+}
+#valley::before {
+    content: "";
+    background: radial-gradient(ellipse 43% 37% at 45% 59%, #ffdc9ede, #ffdc9e00);
+    opacity: calc(1 - var(--dusk));
+}
+#valley img {
+    filter: brightness(calc(1 - .31 * var(--dusk)))
+            hue-rotate(calc(58deg * var(--dusk)));
 }
 #valley canvas { image-rendering: pixelated; }
-#nightLake { opacity: var(--dusk, 0); }
-#desktop .icon a {
-    text-shadow: 0 1px 3px #000, 1px 1px #101126;
-    background: #10112691;
-    padding: 2px 4px;
-}
 
 #desktop {
     position: relative;

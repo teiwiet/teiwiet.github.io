@@ -1,183 +1,239 @@
-// Both landscapes share a 418 x 235 pixel grid. The camera follows the knight.
+// Local coordinates on the 400 x 200 shoreline. Two backing pixels per unit
+// keep the fishing line and steel highlights visible at desktop sizes.
 (() => {
   const scene = document.getElementById("valley");
-  const canvas = scene.querySelector("canvas");
-  const ctx = canvas.getContext("2d");
+  const ctx = scene.querySelector("canvas").getContext("2d");
   if (!ctx) return;
   ctx.scale(2, 2);
+  const { sin, cos, round, abs, PI } = Math;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const dark = () => Number(document.body.classList.contains("dark"));
-  const ink = "#241d39", steel = "#adbcd7", shade = "#59678c", shine = "#fff9de";
-  const red = "#e9434e", wine = "#902847", gold = "#ffc653";
-  const {sin, cos, round, abs} = Math;
+  const ink = "#141d2b", iron = "#415269", steel = "#8497a5", rim = "#dbe0d5";
+  const ember = "#ffb45a", wine = "#521e2d", rust = "#95332e";
 
   function box(x, y, w, h, color) {
     ctx.fillStyle = color;
     ctx.fillRect(round(x), round(y), w, h);
   }
-  // Stepped corners keep the helmet and gauntlets on the pixel grid.
-  function plate(x, y, w, h, color, edge = ink) {
-    box(x + 1, y, w - 2, h, edge);
-    box(x, y + 1, w, h - 2, edge);
-    box(x + 1, y + 1, w - 2, h - 2, color);
+
+  function sky(t, dusk) {
+    // A low sun over the ridge and two thin banks of mist.
+    ctx.globalAlpha = Math.max(0, 1 - 2 * dusk);
+    for (let y = -10; y <= 10; y++) {
+      const r = round(Math.sqrt(104 - y * y));
+      box(176 - r, 99 + y, 2 * r, 1, "#fff2c9");
+    }
+    const drift = 4 * sin(t / 9);
+    box(138 + drift, 103, 48, 1, "#e4d4ae");
+    box(151 + drift, 102, 17, 1, "#e4d4ae");
+    box(170 - drift, 107, 42, 1, "#d9d5b5");
+    box(199 - drift, 106, 21, 1, "#d9d5b5");
+
+    ctx.globalAlpha = Math.max(0, 2 * dusk - 1);
+    const halo = ctx.createRadialGradient(219, 72, 5, 219, 72, 40);
+    halo.addColorStop(0, "#afc9ee49");
+    halo.addColorStop(1, "#afc9ee00");
+    ctx.fillStyle = halo;
+    ctx.fillRect(179, 32, 80, 80);
+    for (let y = -10; y <= 10; y++) {
+      const r = round(Math.sqrt(104 - y * y));
+      const cut = Math.sqrt(Math.max(0, 104 - (y + 4) ** 2));
+      box(219 - r, 72 + y, Math.min(2 * r, round(r + 5 - cut)), 1, "#e2ecde");
+    }
+    for (let i = 0; i < 32; i++) {
+      ctx.globalAlpha = dusk * (0.55 + 0.4 * sin(t * 1.3 + i));
+      box(92 + i * 79 % 187, 45 + i * 29 % 55, 1, 1, "#dddfe0");
+    }
+    ctx.globalAlpha = 1;
   }
 
   function fish(t, lift) {
-    const bob = 177 + round(1.4 * sin(t * 3));
-    const tip = 126 + lift;
-    for (let i = 0; i <= 39; i++) {
-      const y = tip + 19 * (i / 39) ** 2;
-      box(176 + i, y, 2, 2, "#532d34");
-      box(176 + i, y, 1, 1, "#f6b962");
+    const bob = 96;
+    const y = 187 + round(sin(t * 2.3));
+    const tip = 102 + lift;
+    // The rod bends toward the float and ends inside the gauntlet.
+    for (let i = 0; i <= 36; i++) {
+      box(96 + i, tip + 39 * (i / 36) ** 1.6, 1, 2, "#432d1e");
     }
-    box(176, tip + 1, 0.5, bob - tip, "#fffde7bf");
-    const radius = 3 + Math.floor(t * 5 % 10);
-    box(176 - radius, bob + 2, 4, 1, "#d6ffff");
-    box(173 + radius, bob + 2, 4, 1, "#d6ffff");
-    plate(174, bob - 3, 5, 6, red);
-    box(175, bob, 3, 1, shine);
+    box(96, tip + 1, 0.5, y - tip, "#ebe7d5ae");
+    box(bob - 1, y - 3, 2, 3, "#bb4628");
+    box(bob - 1, y, 2, 1, "#f1dec5");
+    const r = 3 + Math.floor(t * 4 % 10);
+    box(bob - r, y + 1, 3, 0.5, "#adcacb");
+    box(bob + r - 2, y + 1, 3, 0.5, "#adcacb");
   }
 
-  function knight(t, progress, direction) {
-    const resting = progress === 1;
-    const walking = progress > 0 && !resting;
-    const x = 224 + round(progress * 86);
-    const y = 160 + round(Math.max(0, progress - 0.65) * 22);
-    const step = walking ? sin(progress * Math.PI * 10) : 0;
-    const lift = walking ? -round(abs(step) * 2) : round(sin(t * 2.5));
-    if (!progress) fish(t, lift);
+  // Shaded sections of articulated plate armour, drawn back to front.
+  function limb(x, y, endX, endY, width, far = false) {
+    const steps = Math.max(1, abs(endX - x), abs(endY - y));
+    // Complete the outline first so each new row leaves the highlights intact.
+    for (const outline of [true, false]) {
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const px = x + (endX - x) * u - width / 2;
+        const py = y + (endY - y) * u;
+        if (outline) {
+          box(px, py - 1, width, 4, ink);
+        } else {
+          box(px + 1, py, width - 2, 2, iron);
+          if (!far) {
+            box(px + 1, py, width - 3, 1, steel);
+            if (u < 0.65) box(px + 1, py, 1, 1, rim);
+          }
+        }
+      }
+    }
+  }
 
+  function leg(far, stride, bend, hip, swing) {
+    const sign = far ? 1 : -1;
+    const foot = round((sign * 4 + stride * 7) * (1 - bend) - (19 + sign * 5) * bend);
+    const knee = round((foot / 2 - 2) * (1 - bend) - (12 + sign * 2) * bend);
+    const heel = -4 - round(Math.max(0, -sign * swing) * 4);
+    const joint = -14 - round(bend * 3 + abs(stride) * 2);
+    limb(sign * 2, hip, knee, joint, 7, far);
+    limb(knee, joint, foot, heel, 5, far);
+    box(knee - 4, joint, 6, 3, far ? iron : steel);
+    box(foot - 5, heel + 1, 8, 3, ink);
+    box(foot - 4, heel + 1, 6, 1, far ? iron : steel);
+  }
+
+  // Side profile of a closed sallet. The near edge catches the firelight.
+  const helm = [
+    "   ######  ",
+    "  #++sssi# ",
+    " #+ssssiis#",
+    " #ssssiii##",
+    "###########",
+    "#+ssii##ii#",
+    "#siiiii### ",
+    " #ii##ii#  ",
+    "  ######   "
+  ];
+  function helmet(x, y, lit) {
+    const metal = { "#": ink, "+": lit ? ember : rim, s: steel, i: iron };
+    helm.forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) {
+        if (row[i] !== " ") box(x + i, y + j, 1, 1, metal[row[i]]);
+      }
+    });
+  }
+
+  function knight(t, p, direction) {
+    // Lower the hips at the fire. Reverse the same poses on the way back.
+    const bend = Math.max(0, 1 - (1 - p) / 0.15);
+    const walk = Math.min(1, p / 0.85);
+    const stride = sin(walk * 8 * PI);
+    const swing = cos(walk * 8 * PI) * sin(walk * PI);
+    const x = 145 + round(124 * walk);
+    const y = 171 + round(3 * Math.max(0, (walk - 0.6) / 0.4));
+    const hip = -25 + round(19 * bend - 2 * abs(stride));
+    const lift = round(0.6 * sin(t * 2));
+    const shoulder = hip - 15 + lift;
+    const facingRight = bend > 0 || direction > 0;
+    if (p === 0) fish(t, lift);
     ctx.save();
     ctx.translate(x, y);
-    // Local sprite faces left.
-    if (resting || (walking && direction > 0)) ctx.scale(-1, 1);
-    box(-13, -1, 27, 2, "#25173566");
-    box(-10, -2, 20, 4, "#25173544");
-    for (const side of [-1, 1]) {
-      const foot = resting ? side * 3 - 10 : side * (5 + round(step * 4));
-      const heel = -round(Math.max(0, side * step * 4));
-      plate(foot - 3, heel - 9, 7, 8, shade);
-      plate(foot - 5, heel - 5, 9, 5, "#693c40");
-      box(foot - 3, heel - 4, 5, 1, "#e79958");
-    }
+    if (facingRight) ctx.scale(-1, 1);
+    box(-12 - 12 * bend, -1, 29 + round(12 * bend), 2, "#0d182886");
 
-    ctx.translate(0, (resting ? 5 : 0) + lift);
-    // Cape, breastplate and scarf
-    const flutter = round(sin(4 * t));
-    for (let i = 0; i < 13; i++) {
-      const tail = round(i * (walking ? 1 : 0.55)) + flutter;
-      box(4 + tail, -18 + i, 10, 2, ink);
-      box(5 + tail, -18 + i, 8, 1, i < 10 ? red : wine);
-    }
-    plate(-9, -18, 18, 13, shade);
-    box(-8, -16, 12, 7, steel);
-    box(-7, -13, 10, 2, shine);
-    box(-8, -9, 16, 3, "#593143");
-    box(-5, -9, 4, 3, gold);
-    plate(-11, -21, 23, 7, wine);
-    box(-9, -19, 17, 3, red);
-    box(-8, -19, 9, 1, "#ff9b69");
-    plate(6, -18, 8, 7, steel);
-    box(8, -17, 4, 1, shine);
-    plate(-13, -16, 7, 7, steel);
-    box(-12, -15, 4, 2, shine);
-    if (resting) {
-      // A little mug with a curl of steam
-      plate(-18, -16, 6, 6, "#faac62");
-      box(-17, -16, 4, 1, shine);
-      for (let i = 0; i < 6; i++) box(-16 + sin(t * 3 + i), -18 - i, 1, 1, "#ffefd494");
-    }
+    leg(true, stride, bend, hip, swing);
+    leg(false, -stride, bend, hip, swing);
+    // Layered cuirass, leather belt and buckle.
+    box(-6, shoulder, 13, 18, ink);
+    box(-7, shoulder + 3, 12, 5, iron);
+    box(-6, shoulder + 2, 9, 5, steel);
+    box(-5, shoulder + 8, 10, 4, iron);
+    box(-5, shoulder + 9, 8, 1, steel);
+    box(-6, hip - 2, 12, 2, "#582f25");
+    box(-5, hip - 2, 3, 2, "#c49653");
 
-    // Plume, oversized silver helm, dark visor and blinking eyes
-    plate(-2, -41, 6, 7, gold);
-    plate(0, -45, 13, 6, wine);
-    box(2, -44, 9, 3, red);
-    box(3, -44, 5, 1, "#ff9e72");
-    plate(10, -43 + flutter, 6, 8, red);
-    plate(-10, -38, 20, 19, shade);
-    plate(-13, -35, 26, 16, shade);
-    box(-9, -37, 15, 4, steel);
-    box(-11, -34, 19, 13, steel);
-    box(-8, -36, 8, 2, shine);
-    box(-10, -34, 3, 2, shine);
-    plate(-14, -31, 23, 11, "#191833");
-    box(-13, -30, 20, 1, shade);
-    const blink = t % 4.6 < 0.16;
-    for (const eye of [-10, -3]) {
-      box(eye, -26, 2, blink ? 1 : 4, "#ffdf81");
-      if (!blink) box(eye, -26, 2, 1, shine);
+    // The cloak settles onto the ground when he sits.
+    const length = -shoulder - round(6 * (1 - bend));
+    for (let i = 0; i < length; i++) {
+      const u = i / length;
+      const tail = u * (7 + 5 * bend + 3 * abs(stride) + 2 * sin(3 * u + t * 2));
+      box(2 + tail * 0.3, shoulder + i, round(8 + tail * 0.7), 1, ink);
+      box(3 + tail * 0.3, shoulder + i, round(6 + tail * 0.7), 1, wine);
+      box(6 + tail, shoulder + i, 3, 1, rust);
+      box(4 + tail * 0.5, shoulder + i, 1, 1, "#b04431");
     }
-    box(-12, -23, 2, 1, "#ed8578");
-    box(0, -23, 2, 1, "#ed8578");
-    plate(6, -29, 6, 6, gold);
-    box(8, -28, 2, 2, shine);
-    if (resting) box(-13, -29, 1, 7, "#ffb556");
+    helmet(-7 - round(2 * bend), shoulder - 9, bend > 0);
+    box(-6, shoulder - 1, 13, 3, wine);
+    box(-5, shoulder - 1, 10, 1, rust);
+
+    const handX = p === 0 ? -14 : round(-3 - stride * 6 - 12 * bend);
+    const handY = p === 0 ? shoulder + 9 : shoulder + 16 - round(8 * bend);
+    limb(0, shoulder + 4, -4, shoulder + 12, 6);
+    limb(-4, shoulder + 12, handX, handY, 5);
+    box(handX - 2, handY, 5, 4, ink);
+    box(handX - 2, handY, 4, 2, iron);
+    box(-5, shoulder + 2, 10, 6, ink);
+    box(-4, shoulder + 2, 8, 4, steel);
+    box(-3, shoulder + 2, 6, 1, bend ? ember : rim);
+    box(-4, shoulder + 5, 8, 1, iron);
+    if (bend > 0) {
+      box(-8, shoulder - 4, 1, 2, ember);
+      box(handX - 2, handY, 4, 1, ember);
+    }
     ctx.restore();
   }
 
-  function night(t, dusk) {
-    const stars = [[123,27], [166,26], [188,14], [240,7], [306,7], [291,39]];
-    stars.forEach(([x,y], i) => {
-      ctx.globalAlpha = dusk * (0.5 + 0.5 * sin(t * 2 + i));
-      box(x - 2, y, 5, 1, shine);
-      box(x, y - 2, 1, 5, shine);
-    });
+  function campfire(t, dusk) {
+    ctx.save();
+    ctx.translate(311, 169);
     const pulse = sin(t * 9) + 0.5 * sin(t * 17);
-    const glow = ctx.createRadialGradient(350, 161, 3, 350, 161, 52);
-    glow.addColorStop(0, "#ff901e");
+    const glow = ctx.createRadialGradient(0, -5, 2, 0, -5, 54);
+    glow.addColorStop(0, "#ff9826");
     glow.addColorStop(1, "#ff620000");
-    ctx.globalAlpha = dusk * (0.52 + pulse * 0.09);
+    ctx.globalAlpha = dusk * (0.58 + pulse * 0.08);
     ctx.fillStyle = glow;
-    ctx.fillRect(298, 109, 104, 104);
+    ctx.fillRect(-54, -59, 108, 108);
     ctx.globalAlpha = dusk;
     for (let i = -2; i <= 2; i++) {
       const phase = t * 8 + i * 4;
-      const height = 23 - abs(i) * 5 + 3 * sin(phase) + pulse;
+      const height = 19 - abs(i) * 5 + 3 * sin(phase) + pulse;
       for (let j = 0; j < height; j++) {
         const u = j / height;
-        const x = 350 + i * 3 + (1 + 2 * u) * sin(phase - j / 4);
-        const w = Math.ceil(5 * (1 - u));
-        box(x - w, 164 - j, w * 2, 1, "#ff5a21");
-        if (w > 1) box(x - w + 1, 164 - j, w * 2 - 2, 1, u < 0.4 ? "#fff498" : "#ffae23");
+        const x = i * 3 + (1 + 2 * u) * sin(phase - j / 4);
+        const w = Math.ceil(4 * (1 - u));
+        box(x - w, -j, 2 * w, 1, "#ff5a21");
+        if (w > 1) box(x - w + 1, -j, w * 2 - 2, 1, u < 0.4 ? "#fff498" : "#ffae23");
       }
     }
     for (let i = 0; i < 13; i++) {
       const age = (i * 0.37 + t * (0.4 + i * 0.02)) % 1;
       ctx.globalAlpha = dusk * (1 - age);
-      box(350 + 8 * cos(i * 4) + sin(age * 9 + i) * 3, 155 - age * 35, 1, 2, gold);
+      box(8 * cos(i * 4) + sin(age * 9 + i) * 3, -8 - age * 32, 1, 1, ember);
     }
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
-  let stepIndex = dark() * 30;
+  const steps = 36;
+  const target = () => document.body.classList.contains("dark") ? steps : 0;
+  let position = target();
   let frame = 0;
   let timer;
   function draw() {
-    const target = dark();
-    const direction = Math.sign(target * 30 - stepIndex);
-    // Integer steps let a second toggle reverse a walk in progress.
-    stepIndex += direction;
-    const progress = stepIndex / 30;
-    const dusk = progress * progress * (3 - 2 * progress);
-    scene.style.setProperty("--camera", (47 + 40 * progress) + "%");
+    const direction = Math.sign(target() - position);
+    position += direction;
+    const p = position / steps;
+    const dusk = p * p * (3 - 2 * p);
     scene.style.setProperty("--dusk", dusk);
-    ctx.clearRect(0, 0, 418, 235);
-    const t = 1 + frame++ / 12;
-    for (let i = 0; i < 46; i++) {
-      const light = sin(t * 2 + i * 17);
-      if (light > 0) {
-        ctx.globalAlpha = light * 0.72;
-        box(49 + (i * 53) % 146 + sin(t + i) * 2, 135 + (i * 17) % 65, 3, 1, "#dbffff");
-      }
+    ctx.clearRect(0, 0, 400, 200);
+    const t = frame++ / 12;
+    sky(t, dusk);
+    for (let i = 0; i < 19; i++) {
+      ctx.globalAlpha = Math.max(0, 0.6 * sin(t * 2 + i * 17));
+      box(31 + (i * 53) % 81 + sin(t + i) * 2, 176 + (i * 17) % 22, 4, 0.5, "#dbffff");
     }
     ctx.globalAlpha = 1;
-    if (dusk) night(t, dusk);
-    knight(t, progress, direction);
+    if (dusk) campfire(t, dusk);
+    knight(t, p, direction);
   }
   function sync() {
     clearInterval(timer);
     if (document.hidden) return;
-    if (reduced.matches) stepIndex = dark() * 30;
+    if (reduced.matches) position = target();
     draw();
     if (!reduced.matches) timer = setInterval(draw, 1000 / 12);
   }
