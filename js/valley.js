@@ -51,22 +51,134 @@
     ctx.globalAlpha = 1;
   }
 
-  function fish(t, frame) {
-    const bob = 96;
-    const y = 187 + round(sin(t * 2.3));
-    // End the rod at the glove as it drops towards the belt (cells 20–26).
-    const reach = [36, 36, 36, 36, 38, 41, 44][frame - 20];
-    const tip = [102, 101, 101, 102, 104, 107, 110][frame - 20];
-    // The rod bends toward the float and ends inside the gauntlet.
-    for (let i = 0; i <= reach; i++) {
-      box(96 + i, tip + 39 * (i / reach) ** 1.6, 1, 2, "#432d1e");
+  function leaves(t, dusk) {
+    // Follow the wind out of the pines. The leaves roll as they lose height.
+    const wind = 8 * sin(t * 0.7);
+    for (let i = 0; i < 4; i++) {
+      const phase = (t + i * 4) / (13 + i);
+      const u = phase % 1;
+      const turn = t * 2.4 + i * 5;
+      const x = 328 + i * 18 - u * (175 - i * 14) + wind + 10 * sin(turn);
+      const y = 56 + 12 * cos(Math.floor(phase) + i) + 121 * u - 4 * cos(turn * 2);
+      ctx.globalAlpha = (0.84 - dusk * 0.4) * smooth(u * 8) * smooth((1 - u) * 6);
+      cell(56 + Math.floor(turn * 1.7) % 4, round(x), round(y));
     }
-    box(96, tip + 1, 0.5, y - tip, "#ebe7d5ae");
-    box(bob - 1, y - 3, 2, 3, "#bb4628");
-    box(bob - 1, y, 2, 1, "#f1dec5");
-    const r = 3 + Math.floor(t * 4 % 10);
-    box(bob - r, y + 1, 3, 0.5, "#adcacb");
-    box(bob + r - 2, y + 1, 3, 0.5, "#adcacb");
+    ctx.globalAlpha = 1;
+  }
+
+  let starAt, starX;
+  function shootingStar(t) {
+    if (starAt === undefined || t > starAt + 1.1) {
+      starAt = (starAt ?? t) + 30 + Math.random() * 30;
+      starX = 185 + Math.random() * 65;
+    }
+    const age = t - starAt;
+    if (age < 0) return;
+    // A short, tapering trail behind a bright point.
+    for (let i = 0; i < 39; i++) {
+      const u = age - i / 124;
+      if (u < 0) break;
+      const x = round(starX - u * 124);
+      const y = round(33 + u * 58);
+      ctx.globalAlpha = smooth(u * 7) * smooth((0.82 - u) * 5) * (1 - i / 39);
+      box(x, y, 1, 1, i < 7 ? "#ffffde" : "#a7d0da");
+      if (i === 0) {
+        box(x, y - 1, 1, 3, "#fffbe6");
+        box(x - 1, y, 3, 1, "#fffbe6");
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  let biteAt, caught = false;
+  // End time in seconds and sprite for each movement, from first tug to recast.
+  const reelPoses = [
+    [0.65, 40], [0.95, 41], [1.25, 42], [1.36, 43], [1.48, 44],
+    [1.98, 45], [2.65, 46], [2.87, 45], [3, 44], [3.18, 47]
+  ];
+  // Glove and rod tip coordinates for each pose, followed by the bend.
+  const rod = {
+    20: [132, 141, 96, 102, 8], 21: [132, 140, 96, 101, 8],
+    22: [132, 140, 96, 101, 8], 23: [132, 141, 96, 102, 8],
+    24: [134, 143, 96, 104, 8], 25: [137, 146, 96, 107, 8],
+    26: [140, 149, 96, 110, 8],
+    40: [131, 141, 95, 104, 9], 41: [130, 144, 91, 112, 11],
+    42: [130, 146, 89, 119, 13], 43: [132, 138, 94, 106, 14],
+    44: [136, 133, 106, 92, 11], 45: [139, 131, 118, 84, 7],
+    46: [137, 134, 115, 86, 5], 47: [133, 137, 105, 94, 6]
+  };
+
+  function splash(age, size) {
+    if (age < 0 || age > 1.2) return;
+    for (let i = 0; i < 10; i++) {
+      const u = age * (1.4 + i % 3 * 0.4);
+      if (u >= 1) continue;
+      const dx = (i % 2 ? 1 : -1) * (6 + (i * 7) % 12);
+      const h = 4 + (i * 5) % 11;
+      box(96 + dx * u * size, 187 - h * 4 * u * (1 - u) * size,
+        1, u < 0.4 ? 2 : 1, i % 3 ? "#d3f1e9" : "#85b9c8");
+    }
+    const r = 2 + 16 * size * age;
+    for (const side of [-1, 1]) {
+      box(96 + side * r - 3, 188, 6, 0.5, "#b1dddf");
+      box(96 + side * r * 0.65 - 2, 190, 4, 0.5, "#88b6c5");
+    }
+  }
+
+  function fish(t, lower, atPier) {
+    let age = -1;
+    if (atPier && !reduced.matches) {
+      if (biteAt === undefined) biteAt = t + 6 + Math.random() * 4;
+      if (t >= biteAt + 2.5) caught = true;
+      if (t >= biteAt + 4.65) biteAt = t + 22 + Math.random() * 18;
+      age = t - biteAt;
+    }
+    let frame = lower ? 23 + lower : 20 + Math.floor(t * 3) % 4;
+    let x = 96, y = 187 + round(sin(t * 2.3));
+    let dip = 0;
+    if (age >= 0) {
+      // Two nibbles, a strong tug, then lift and swing the fish into the far glove.
+      frame = reelPoses.find(([until]) => age < until)?.[1] ?? 20;
+      if (age < 1.25) {
+        const tug = smooth((age - 0.8) / 0.25);
+        dip = 2 * sin(age * 7) ** 2 + 4 * tug;
+        x -= 3 * tug;
+        y = 187 + dip;
+      } else {
+        const lift = smooth((age - 1.25) / 0.67);
+        const pull = smooth((age - 1.25) / 1.15);
+        const cast = smooth((age - 2.65) / 0.8);
+        x = 93 + 34 * pull - 31 * cast;
+        y = 187 - 48 * lift - 9 * sin(Math.PI * pull)
+          + 48 * cast - 27 * sin(Math.PI * cast);
+        if (age < 2.5) cell(53 + Math.floor(t * 9) % 2, round(x), round(y) + 15, 188);
+      }
+      splash(age - 1.32, 1);
+      splash(age - 3.44, 0.48);
+    }
+    const [handX, handY, tipX, tipY, bend] = rod[frame];
+    for (let i = 0; i <= 56; i++) {
+      const u = i / 56;
+      box(tipX + (handX - tipX) * u,
+        tipY + (handY - tipY) * u - bend * 4 * u * (1 - u), 1.5, 1.5, "#432d1e");
+    }
+    // Stop the line and the visible part of the float at the waterline.
+    const end = Math.min(188, y);
+    if (tipX === x) {
+      box(x, tipY + 1, 0.5, end - tipY, "#ebe7d5ae");
+    } else {
+      for (let i = 1; i <= end - tipY; i++) {
+        box(tipX + (x - tipX) * i / (end - tipY), tipY + i, 0.5, 1, "#ebe7d5ae");
+      }
+    }
+    if (dip < 3) box(x - 1, y - 3, 2, 3 - dip, "#ca4827");
+    if (!dip) box(x - 1, y, 2, 1, "#f1dec5");
+    if (age < 1.32) {
+      const r = 3 + Math.floor(t * (age < 0 ? 4 : 11) % 10);
+      box(x - r, end + 1, 3, 0.5, "#adcacb");
+      box(x + r - 2, end + 1, 3, 0.5, "#adcacb");
+    }
+    return frame;
   }
 
   const pierX = 145;
@@ -82,6 +194,7 @@
 
   // One atlas for every pose. All 60 × 56 cells share the same foot anchor.
   // Row 1: walk 0–15, turn 16–19. Row 2: fishing 20–26, rest 27–39.
+  // Row 3: reel 40–47, doze 48–52, trout 53–55, leaves 56–59.
   const sheet = new Image();
   ctx.imageSmoothingEnabled = false;
   // Match the planted boot's offset in the atlas, alternating legs every step.
@@ -96,13 +209,19 @@
   const turnFrames = [16, 17, 18, 17, 16, 19];
   const idleFire = [37, 38, 37, 38, 39, 38, 37, 37];
 
+  function cell(frame, x, y, bottom = 200) {
+    const top = y - 52;
+    const height = Math.min(56, bottom - top);
+    ctx.drawImage(sheet, (frame % 20) * 60, Math.floor(frame / 20) * 56,
+      60, height, x - 30, top, 60, height);
+  }
+
   function sprite(frame, x, right = false, bend = 0) {
     ctx.save();
     ctx.translate(snap(x), snap(groundY(x)));
     if (right) ctx.scale(-1, 1);
     box(-14 - 14 * bend, -1, 29 + round(14 * bend), 2, "#0d182886");
-    ctx.drawImage(sheet, (frame % 20) * 60, Math.floor(frame / 20) * 56,
-      60, 56, -30, -52, 60, 56);
+    cell(frame, 0, 0);
     ctx.restore();
   }
 
@@ -125,13 +244,31 @@
     sprite(frame, x, right);
   }
 
+  let lastActivity = performance.now() / 1000, nod = 0;
+  function wake() {
+    lastActivity = performance.now() / 1000;
+  }
+  for (const event of ["pointermove", "pointerdown", "keydown", "wheel", "scroll"]) {
+    document.addEventListener(event, wake, { passive: true, capture: true });
+  }
+
+  function restingPose(t) {
+    const sleepy = t - lastActivity - 20;
+    if (reduced.matches) nod = 0;
+    else if (sleepy < 0) nod = Math.max(0, nod - 1);
+    else if (sleepy < 2) {
+      // Catch himself once before nodding off against the wall.
+      nod = [1, 2, 3, 2, 1, 1, 2, 3][Math.floor(sleepy * 4)];
+    } else nod = sin((sleepy - 2) * 1.8) < 0 ? 5 : 4;
+    return nod ? 47 + nod : idleFire[Math.floor(t * 3) % idleFire.length];
+  }
+
   function knight(t, p, direction) {
     if (!sheet.complete || !sheet.naturalWidth) return;
     if (p < leavePier) {
       const lower = Math.floor(4 * p / leavePier);
-      const frame = lower ? 23 + lower : 20 + Math.floor(t * 3) % 4;
       ctx.globalAlpha = 1 - smooth(p / leavePier);
-      fish(t, frame);
+      const frame = fish(t, lower, p === 0);
       ctx.globalAlpha = 1;
       sprite(frame, pierX);
     } else if (p <= reachWall) {
@@ -141,7 +278,7 @@
       const bend = clamp((p - reachWall) / (1 - reachWall));
       const frame = bend < 1
         ? 27 + Math.floor(11 * bend)
-        : idleFire[Math.floor(t * 3) % idleFire.length];
+        : restingPose(t);
       sprite(frame, stopX + 3 * smooth(bend), false, bend);
     }
   }
@@ -226,6 +363,18 @@
     ctx.restore();
   }
 
+  function supper(t, alpha) {
+    ctx.globalAlpha = alpha;
+    box(fireX - 25, 172, 7, 1, "#281d257e");
+    cell(55, fireX - 16, 173);
+    for (let i = 0; i < 2; i++) {
+      const u = (t * 0.7 + i / 2) % 1;
+      ctx.globalAlpha = alpha * 0.6 * sin(u * Math.PI);
+      box(fireX - 14 + sin(u * 6 + i) * 2, 149 - 12 * u, 1, 2, "#fff0c3");
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // Use elapsed time during the walk and return to 12 fps for the quiet scene.
   const target = () => Number(document.body.classList.contains("dark"));
   let progress = target();
@@ -236,28 +385,41 @@
     scene.style.setProperty("--dusk", dusk);
     ctx.clearRect(0, 0, 400, 200);
     sky(t, dusk);
+    if (progress !== 0) biteAt = undefined;
+    if (progress === 1 && !reduced.matches) shootingStar(t);
+    else {
+      starAt = undefined;
+      nod = 0;
+    }
     for (let i = 0; i < 19; i++) {
       ctx.globalAlpha = Math.max(0, 0.6 * sin(t * 2 + i * 17));
       box(31 + (i * 53) % 81 + sin(t + i) * 2, 176 + (i * 17) % 22, 4, 0.5, "#dbffff");
     }
     ctx.globalAlpha = 1;
+    if (sheet.complete && sheet.naturalWidth && !reduced.matches) leaves(t, dusk);
     wall(dusk);
     if (dusk) campfire(t, dusk);
+    if (caught && progress > reachWall) supper(t, smooth((progress - reachWall) / (1 - reachWall)));
     knight(t, progress, direction);
   }
 
   function sync() {
     cancelAnimationFrame(animation);
     clearInterval(idleTimer);
+    if (document.hidden || reduced.matches) {
+      biteAt = starAt = undefined;
+      nod = 0;
+    }
     if (document.hidden) return;
     const end = target();
-    if (reduced.matches) progress = end;
     const start = progress;
     const direction = Math.sign(end - start);
     const started = performance.now();
     function tick(now) {
       const elapsed = Math.max(0, now - started);
-      progress = clamp(start + direction * elapsed / duration);
+      progress = reduced.matches ? end : clamp(start + direction * elapsed / duration);
+      if (progress === 0 && start > 0) caught = false;
+      if (progress === 1 && start < 1) lastActivity = now / 1000;
       draw(now / 1000, direction);
       if (progress !== end) {
         animation = requestAnimationFrame(tick);
@@ -267,7 +429,10 @@
     }
     tick(started);
   }
-  document.addEventListener("visibilitychange", sync);
+  document.addEventListener("visibilitychange", () => {
+    wake();
+    sync();
+  });
   reduced.addEventListener("change", sync);
   new MutationObserver(sync).observe(document.body, {attributes: true, attributeFilter: ["class"]});
   sheet.addEventListener("load", sync);
