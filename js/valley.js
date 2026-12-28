@@ -10,9 +10,17 @@
   const ink = "#141d2b", iron = "#415269", steel = "#8497a5", rim = "#dbe0d5";
   const ember = "#ffb45a", wine = "#521e2d", rust = "#95332e";
 
+  const clamp = x => Math.max(0, Math.min(1, x));
+  const mix = (a, b, t) => a + (b - a) * t;
+  const snap = x => round(x * 2) / 2;
+  function smooth(t) {
+    const u = clamp(t);
+    return u * u * (3 - 2 * u);
+  }
+
   function box(x, y, w, h, color) {
     ctx.fillStyle = color;
-    ctx.fillRect(round(x), round(y), w, h);
+    ctx.fillRect(snap(x), snap(y), w, h);
   }
 
   function sky(t, dusk) {
@@ -64,7 +72,7 @@
 
   // Shaded sections of articulated plate armour, drawn back to front.
   function limb(x, y, endX, endY, width, far = false) {
-    const steps = Math.max(1, abs(endX - x), abs(endY - y));
+    const steps = Math.ceil(Math.max(1, abs(endX - x), abs(endY - y)));
     // Complete the outline first so each new row leaves the highlights intact.
     for (const outline of [true, false]) {
       for (let i = 0; i <= steps; i++) {
@@ -84,15 +92,37 @@
     }
   }
 
-  function leg(far, stride, bend, hip, swing) {
-    const sign = far ? 1 : -1;
-    const foot = round((sign * 4 + stride * 7) * (1 - bend) - (19 + sign * 5) * bend);
-    const knee = round((foot / 2 - 2) * (1 - bend) - (12 + sign * 2) * bend);
-    const heel = -4 - round(Math.max(0, -sign * swing) * 4);
-    const joint = -14 - round(bend * 3 + abs(stride) * 2);
-    limb(sign * 2, hip, knee, joint, 7, far);
+  // The planted boot stays at a fixed point on the path. Its partner
+  // travels between two contacts, clearing the ground in the middle.
+  const stepLength = 16;
+  const stepCount = 8;
+  function contact(n) {
+    const inset = n < 0 ? 3 : n >= stepCount ? -3 : 0;
+    return (n + 0.5) * stepLength + inset;
+  }
+
+  function leg(far, phase, bend, hip) {
+    const step = Math.floor(phase);
+    const swing = step % 2 === Number(far);
+    const u = phase - step;
+    const anchor = swing
+      ? mix(contact(step - 1), contact(step + 1), smooth(u))
+      : contact(step);
+    const lift = swing ? 4 * sin(PI * u) ** 2 : 0;
+    // The leading boot extends first, then the other tucks under the knee.
+    const settle = far ? smooth(bend / 0.85) : smooth((bend - 0.2) / 0.8);
+    const foot = mix(phase * stepLength - anchor, far ? -23 : -11, settle);
+    const heel = -4 - lift;
+
+    // Solve for the forward-facing knee of two equal length leg segments.
+    const startX = far ? 1 : -1;
+    const dx = foot - startX, dy = heel - hip;
+    const offset = Math.sqrt(Math.max(0, 11.25 ** 2 / (dx * dx + dy * dy) - 0.25));
+    const knee = startX + dx / 2 - dy * offset;
+    const joint = hip + dy / 2 + dx * offset;
+    limb(startX, hip, knee, joint, 7, far);
     limb(knee, joint, foot, heel, 5, far);
-    box(knee - 4, joint, 6, 3, far ? iron : steel);
+    box(knee - 3, joint, 5, 3, far ? iron : steel);
     box(foot - 5, heel + 1, 8, 3, ink);
     box(foot - 4, heel + 1, 6, 1, far ? iron : steel);
   }
@@ -119,63 +149,135 @@
   }
 
   function knight(t, p, direction) {
-    // Lower the hips at the fire. Reverse the same poses on the way back.
-    const bend = Math.max(0, 1 - (1 - p) / 0.15);
-    const walk = Math.min(1, p / 0.85);
-    const stride = sin(walk * 8 * PI);
-    const swing = cos(walk * 8 * PI) * sin(walk * PI);
-    const x = 145 + round(124 * walk);
-    const y = 171 + round(3 * Math.max(0, (walk - 0.6) / 0.4));
-    const hip = -25 + round(19 * bend - 2 * abs(stride));
-    const lift = round(0.6 * sin(t * 2));
+    // Ease into the first step and brake before lowering onto the grass.
+    const u = clamp((p - 0.05) / 0.74);
+    const edgeTime = Math.min(u, 1 - u);
+    const distance = (edgeTime < 0.1 ? 5 * edgeTime ** 2 : edgeTime - 0.05) / 0.9;
+    const walk = u < 0.5 ? distance : 1 - distance;
+    const bend = smooth((p - 0.79) / 0.18);
+    const lean = smooth((p - 0.88) / 0.12);
+    // Turn during the slow part at either end, keeping the cloak behind the body.
+    const turn = direction > 0 ? smooth((p - 0.02) / 0.05) : smooth((p - 0.75) / 0.04);
+    const facingRight = turn > 0.5;
+    const profile = abs(2 * turn - 1);
+    const phase = (facingRight ? walk : 1 - walk) * stepCount;
+    const stride = -cos(phase * PI) * smooth(walk * 10) * smooth((1 - walk) * 10);
+    const x = 145 + stepLength * stepCount * walk - 3 * bend;
+    const y = 171 + 3 * smooth((walk - 0.6) / 0.4);
+    const hip = mix(-24.5 - 1.5 * sin(phase * PI) ** 2, -5, bend);
+    const lift = 0.5 * sin(t * 2);
     const shoulder = hip - 15 + lift;
-    const facingRight = bend > 0 || direction > 0;
-    if (p === 0) fish(t, lift);
-    ctx.save();
-    ctx.translate(x, y);
-    if (facingRight) ctx.scale(-1, 1);
-    box(-12 - 12 * bend, -1, 29 + round(12 * bend), 2, "#0d182886");
+    // In local coordinates positive x is behind the knight. Slide his
+    // shoulders back against the masonry only once his weight is down.
+    const back = 6 * lean - 2 * sin(PI * bend);
+    const fishing = 1 - smooth(p / 0.03);
+    if (fishing) {
+      ctx.globalAlpha = fishing;
+      fish(t, lift);
+      ctx.globalAlpha = 1;
+    }
 
-    leg(true, stride, bend, hip, swing);
-    leg(false, -stride, bend, hip, swing);
-    // Layered cuirass, leather belt and buckle.
-    box(-6, shoulder, 13, 18, ink);
-    box(-7, shoulder + 3, 12, 5, iron);
-    box(-6, shoulder + 2, 9, 5, steel);
-    box(-5, shoulder + 8, 10, 4, iron);
-    box(-5, shoulder + 9, 8, 1, steel);
+    ctx.save();
+    ctx.translate(snap(x), snap(y));
+    if (facingRight) ctx.scale(-1, 1);
+    box(-12 - 16 * bend, -1, 29 + round(16 * bend), 2, "#0d182886");
+
+    leg(true, phase, bend, hip);
+    leg(false, phase, bend, hip);
+    // The plates follow the line from waist to shoulders.
+    for (let i = 0; i < 16; i++) {
+      const shift = back * (1 - i / 15);
+      box(shift - 6, shoulder + i, 13, 1, ink);
+      box(shift - 5, shoulder + i, 10, 1, i < 7 || i === 9 ? steel : iron);
+    }
     box(-6, hip - 2, 12, 2, "#582f25");
     box(-5, hip - 2, 3, 2, "#c49653");
 
-    // The cloak settles onto the ground when he sits.
-    const length = -shoulder - round(6 * (1 - bend));
+    // Gather the cape between his back and the wall, then pool it at the hem.
+    const length = -shoulder - 6 * (1 - bend);
     for (let i = 0; i < length; i++) {
-      const u = i / length;
-      const tail = u * (7 + 5 * bend + 3 * abs(stride) + 2 * sin(3 * u + t * 2));
-      box(2 + tail * 0.3, shoulder + i, round(8 + tail * 0.7), 1, ink);
-      box(3 + tail * 0.3, shoulder + i, round(6 + tail * 0.7), 1, wine);
-      box(6 + tail, shoulder + i, 3, 1, rust);
-      box(4 + tail * 0.5, shoulder + i, 1, 1, "#b04431");
+      const v = i / length;
+      const flutter = 7 + 3 * abs(stride) + 2 * sin(3 * v + t * 2);
+      const inside = mix(2 + 2 * v, 4 + 3 * (1 - v), bend);
+      const outside = mix(10 + v * flutter, 11 + 10 * v ** 9, bend);
+      const width = round(outside - inside);
+      const left = inside - 9 * (1 - profile);
+      box(left, shoulder + i, width, 1, ink);
+      box(left + 1, shoulder + i, width - 2, 1, wine);
+      box(left + width - 3, shoulder + i, 2, 1, rust);
+      box(left + width * 0.4, shoulder + i, 1, 1, "#b04431");
     }
-    helmet(-7 - round(2 * bend), shoulder - 9, bend > 0);
-    box(-6, shoulder - 1, 13, 3, wine);
-    box(-5, shoulder - 1, 10, 1, rust);
 
-    const handX = p === 0 ? -14 : round(-3 - stride * 6 - 12 * bend);
-    const handY = p === 0 ? shoulder + 9 : shoulder + 16 - round(8 * bend);
-    limb(0, shoulder + 4, -4, shoulder + 12, 6);
-    limb(-4, shoulder + 12, handX, handY, 5);
+    helmet(back - 5 - 2 * profile, shoulder - 9, bend > 0);
+    box(back - 6, shoulder - 1, 13, 3, wine);
+    box(back - 5, shoulder - 1, 10, 1, rust);
+
+    // Counter-swing the near arm, then rest the forearm on the raised knee.
+    const elbowX = mix(-2 + stride * 4, -3, bend);
+    const elbowY = shoulder + 12 - 8 * bend;
+    const handX = mix(mix(-4 + stride * 7, -13, bend), -14, fishing);
+    const handY = shoulder + mix(17 - 10 * bend, 9, fishing);
+    limb(back, shoulder + 4, elbowX, elbowY, 6);
+    limb(elbowX, elbowY, handX, handY, 5);
     box(handX - 2, handY, 5, 4, ink);
     box(handX - 2, handY, 4, 2, iron);
-    box(-5, shoulder + 2, 10, 6, ink);
-    box(-4, shoulder + 2, 8, 4, steel);
-    box(-3, shoulder + 2, 6, 1, bend ? ember : rim);
-    box(-4, shoulder + 5, 8, 1, iron);
+    box(back - 5, shoulder + 2, 10, 6, ink);
+    box(back - 4, shoulder + 2, 8, 4, steel);
+    box(back - 3, shoulder + 2, 6, 1, bend ? ember : rim);
+    box(back - 4, shoulder + 5, 8, 1, iron);
     if (bend > 0) {
-      box(-8, shoulder - 4, 1, 2, ember);
+      box(back - 7, shoulder - 4, 1, 2, ember);
       box(handX - 2, handY, 4, 1, ember);
     }
     ctx.restore();
+  }
+
+  // Broken courses of stone behind the path, with a straight edge at x=260.
+  const masonry = [
+    [246, 14],
+    [236, 13, 11],
+    [237, 8, 15],
+    [234, 7, 10, 9],
+    [226, 7, 13, 14],
+    [225, 7, 10, 11, 7],
+    [218, 9, 9, 10, 14]
+  ];
+  function wall(dusk) {
+    const stone = ["#677371", "#697574", "#536367", "#606c70"];
+    box(218, 170, 47, 3, "#22282f84");
+    masonry.forEach(([start, ...blocks], row) => {
+      let x = start;
+      const y = 131 + row * 6;
+      blocks.forEach((width, i) => {
+        box(x, y + 1, width, 6, "#2b383d");
+        box(x + 1, y, width - 2, 6, stone[(row * 3 + i) % 4]);
+        box(x + 1, y, width - 3, 1, "#99a198");
+        box(x + 1, y + 4, width - 3, 2, "#48565a");
+        box(x + width - 2, y + 1, 1, 4, "#82918b");
+        box(x + 2 + row % 3, y + 2, 2, 1, "#4a565a");
+        if (i === 0) {
+          box(x, y, 5 + row % 3, 2, "#566341");
+          box(x + 2, y - 1, 4, 1, "#849151");
+          box(x + 1, y + 2, 2, 2 + row % 3, "#3e533c");
+        }
+        x += width;
+      });
+      ctx.globalAlpha = dusk;
+      box(start, y, 260 - start, 6, "#1c19386b");
+      box(258, y + 1, 2, 4, "#f69853a6");
+      ctx.globalAlpha = 1;
+    });
+    // Loose stones and grass soften the base.
+    box(215, 169, 14, 4, "#424d4e");
+    box(217, 167, 7, 4, "#727a71");
+    box(218, 166, 4, 1, "#999d89");
+    box(225, 164, 5, 6, "#536053");
+    box(223, 163, 6, 2, "#687643");
+    for (let i = 0; i < 14; i++) {
+      const x = 216 + i * 11 % 37;
+      box(x, 171 - i % 3, 1, 3 + i % 3, "#43553c");
+      box(x + 1, 172, 2, 1, "#697341");
+    }
   }
 
   function campfire(t, dusk) {
@@ -208,34 +310,47 @@
     ctx.restore();
   }
 
-  const steps = 36;
-  const target = () => document.body.classList.contains("dark") ? steps : 0;
-  let position = target();
-  let frame = 0;
-  let timer;
-  function draw() {
-    const direction = Math.sign(target() - position);
-    position += direction;
-    const p = position / steps;
-    const dusk = p * p * (3 - 2 * p);
+  // Use elapsed time during the walk and return to 12 fps for the quiet scene.
+  const duration = 4000;
+  const target = () => Number(document.body.classList.contains("dark"));
+  let progress = target();
+  let animation, idleTimer;
+
+  function draw(t, direction) {
+    const dusk = smooth(progress);
     scene.style.setProperty("--dusk", dusk);
     ctx.clearRect(0, 0, 400, 200);
-    const t = frame++ / 12;
     sky(t, dusk);
     for (let i = 0; i < 19; i++) {
       ctx.globalAlpha = Math.max(0, 0.6 * sin(t * 2 + i * 17));
       box(31 + (i * 53) % 81 + sin(t + i) * 2, 176 + (i * 17) % 22, 4, 0.5, "#dbffff");
     }
     ctx.globalAlpha = 1;
+    wall(dusk);
     if (dusk) campfire(t, dusk);
-    knight(t, p, direction);
+    knight(t, progress, direction);
   }
+
   function sync() {
-    clearInterval(timer);
+    cancelAnimationFrame(animation);
+    clearInterval(idleTimer);
     if (document.hidden) return;
-    if (reduced.matches) position = target();
-    draw();
-    if (!reduced.matches) timer = setInterval(draw, 1000 / 12);
+    const end = target();
+    if (reduced.matches) progress = end;
+    const start = progress;
+    const direction = Math.sign(end - start);
+    const started = performance.now();
+    function tick(now) {
+      const elapsed = Math.max(0, now - started);
+      progress = clamp(start + direction * elapsed / duration);
+      draw(now / 1000, direction);
+      if (progress !== end) {
+        animation = requestAnimationFrame(tick);
+      } else if (!reduced.matches) {
+        idleTimer = setInterval(() => draw(performance.now() / 1000, 0), 1000 / 12);
+      }
+    }
+    tick(started);
   }
   document.addEventListener("visibilitychange", sync);
   reduced.addEventListener("change", sync);
