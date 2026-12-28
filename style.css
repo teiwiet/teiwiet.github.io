@@ -322,7 +322,31 @@ body {
     80%  { opacity: 1; transform: translateY(0); }
     100% { opacity: 0; transform: translateY(-8px); }
 }
+#valley {
+    position: fixed;
+    inset: 0 0 var(--bar-height, 34px);
+    pointer-events: none;
+    overflow: hidden;
+    background: #131935;
+}
+#valley > * {
+    inset: 0;
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: var(--camera, 47%) 65%;
+}
+#valley canvas { image-rendering: pixelated; }
+#nightLake { opacity: var(--dusk, 0); }
+#desktop .icon a {
+    text-shadow: 0 1px 3px #000, 1px 1px #101126;
+    background: #10112691;
+    padding: 2px 4px;
+}
+
 #desktop {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 20px;
