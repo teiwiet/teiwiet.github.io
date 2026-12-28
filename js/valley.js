@@ -5,11 +5,9 @@
   const ctx = scene.querySelector("canvas").getContext("2d");
   if (!ctx) return;
   ctx.scale(2, 2);
-  const { sin, cos, round, abs, PI } = Math;
+  const { sin, cos, round, abs } = Math;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const ink = "#141d2b", iron = "#415269", steel = "#8497a5", rim = "#dbe0d5";
-  const ember = "#ffb45a", wine = "#521e2d", rust = "#95332e";
-
+  const ember = "#ffb45a";
   const clamp = x => Math.max(0, Math.min(1, x));
   const mix = (a, b, t) => a + (b - a) * t;
   const snap = x => round(x * 2) / 2;
@@ -54,13 +52,15 @@
     ctx.globalAlpha = 1;
   }
 
-  function fish(t, lift) {
+  function fish(t, frame) {
     const bob = 96;
     const y = 187 + round(sin(t * 2.3));
-    const tip = 102 + lift;
+    // End the rod at the glove as it drops towards the belt (cells 20–26).
+    const reach = [36, 36, 36, 36, 38, 41, 44][frame - 20];
+    const tip = [102, 101, 101, 102, 104, 107, 110][frame - 20];
     // The rod bends toward the float and ends inside the gauntlet.
-    for (let i = 0; i <= 36; i++) {
-      box(96 + i, tip + 39 * (i / 36) ** 1.6, 1, 2, "#432d1e");
+    for (let i = 0; i <= reach; i++) {
+      box(96 + i, tip + 39 * (i / reach) ** 1.6, 1, 2, "#432d1e");
     }
     box(96, tip + 1, 0.5, y - tip, "#ebe7d5ae");
     box(bob - 1, y - 3, 2, 3, "#bb4628");
@@ -68,28 +68,6 @@
     const r = 3 + Math.floor(t * 4 % 10);
     box(bob - r, y + 1, 3, 0.5, "#adcacb");
     box(bob + r - 2, y + 1, 3, 0.5, "#adcacb");
-  }
-
-  // Shaded sections of articulated plate armour, drawn back to front.
-  function limb(x, y, endX, endY, width, far = false) {
-    const steps = Math.ceil(Math.max(1, abs(endX - x), abs(endY - y)));
-    // Complete the outline first so each new row leaves the highlights intact.
-    for (const outline of [true, false]) {
-      for (let i = 0; i <= steps; i++) {
-        const u = i / steps;
-        const px = x + (endX - x) * u - width / 2;
-        const py = y + (endY - y) * u;
-        if (outline) {
-          box(px, py - 1, width, 4, ink);
-        } else {
-          box(px + 1, py, width - 2, 2, iron);
-          if (!far) {
-            box(px + 1, py, width - 3, 1, steel);
-            if (u < 0.65) box(px + 1, py, 1, 1, rim);
-          }
-        }
-      }
-    }
   }
 
   const pierX = 145;
@@ -103,21 +81,31 @@
     return bank + 11 * smooth((x - fireX + 50) / 32) * smooth((stopX - x) / 26);
   }
 
-  // 56 px cells, facing left. Feet are registered at (24, 52) in each cell.
-  // Cells 0–15 form one two-step cycle. 16–19 are the turn and short step.
+  // One atlas for every pose. All 60 × 56 cells share the same foot anchor.
+  // Row 1: walk 0–15, turn 16–19. Row 2: fishing 20–26, rest 27–39.
   const sheet = new Image();
-  sheet.src = "/pictures/knight-walk.png";
   ctx.imageSmoothingEnabled = false;
-  const cell = 56;
   const cycle = 16;
   const crossing = 5 * cycle;
-  const leavePier = 0.02, reachWall = 0.79, turnTime = 0.05;
+  const leavePier = 0.04, reachWall = 0.79, turnTime = 0.05;
   const travelTime = reachWall - leavePier - 2 * turnTime;
   const turnFrames = [16, 17, 18, 17, 16, 19];
+  const idleFire = [37, 38, 37, 38, 39, 38, 37, 37];
 
-  function walkKnight(p, travel, outbound) {
+  function sprite(frame, x, right = false, bend = 0) {
+    ctx.save();
+    ctx.translate(snap(x), snap(groundY(x)));
+    if (right) ctx.scale(-1, 1);
+    box(-14 - 14 * bend, -1, 29 + round(14 * bend), 2, "#0d182886");
+    ctx.drawImage(sheet, (frame % 20) * 60, Math.floor(frame / 20) * 56,
+      60, 56, -30, -52, 60, 56);
+    ctx.restore();
+  }
+
+  function walkKnight(p, outbound) {
     // Advance the pose and the sprite origin together. On the return trip
     // play the same gait forward, even though scene time runs backwards.
+    const travel = clamp((p - leavePier - turnTime) / travelTime);
     const index = round(travel * crossing);
     const x = mix(pierX, stopX, index / crossing);
     let frame = (outbound ? index : crossing - index) % cycle;
@@ -129,131 +117,28 @@
       frame = outbound || pose === turnFrames.length - 1 ? turnFrames[pose] : 16;
       right = outbound && pose >= 3;
     }
-    ctx.save();
-    ctx.translate(snap(x), snap(groundY(x)));
-    if (right) ctx.scale(-1, 1);
-    box(-14, -1, 29, 2, "#0d182886");
-    ctx.drawImage(sheet, frame * cell, 0, cell, cell, -24, -52, cell, cell);
-    ctx.restore();
-  }
-
-  // Keep the original poses for fishing and leaning back against the wall.
-  function restingLeg(far, bend, hip, atWall) {
-    const stance = atWall ? (far ? -8.5 : 5.5) : (far ? -5.5 : 8.5);
-    const settle = far ? smooth(bend / 0.85) : smooth((bend - 0.2) / 0.8);
-    const foot = mix(stance, far ? -23 : -11, settle);
-    const rise = groundY(stopX + stance) - groundY(stopX);
-    const heel = -4 + (atWall ? rise * (1 - bend) : 0);
-
-    // Solve for the forward-facing knee of two equal length leg segments.
-    const startX = far ? 1 : -1;
-    const dx = foot - startX, dy = heel - hip;
-    const offset = Math.sqrt(Math.max(0, 11.25 ** 2 / (dx * dx + dy * dy) - 0.25));
-    const knee = startX + dx / 2 - dy * offset;
-    const joint = hip + dy / 2 + dx * offset;
-    limb(startX, hip, knee, joint, 7, far);
-    limb(knee, joint, foot, heel, 5, far);
-    box(knee - 3, joint, 5, 3, far ? iron : steel);
-    box(foot - 5, heel + 1, 8, 3, ink);
-    box(foot - 4, heel + 1, 6, 1, far ? iron : steel);
-  }
-
-  // Side profile of a closed sallet. The near edge catches the firelight.
-  const helm = [
-    "   ######  ",
-    "  #++sssi# ",
-    " #+ssssiis#",
-    " #ssssiii##",
-    "###########",
-    "#+ssii##ii#",
-    "#siiiii### ",
-    " #ii##ii#  ",
-    "  ######   "
-  ];
-  function helmet(x, y, lit) {
-    const metal = { "#": ink, "+": lit ? ember : rim, s: steel, i: iron };
-    helm.forEach((row, j) => {
-      for (let i = 0; i < row.length; i++) {
-        if (row[i] !== " ") box(x + i, y + j, 1, 1, metal[row[i]]);
-      }
-    });
+    sprite(frame, x, right);
   }
 
   function knight(t, p, direction) {
-    const travel = clamp((p - leavePier - turnTime) / travelTime);
-    if (p >= leavePier && p <= reachWall && sheet.complete && sheet.naturalWidth) {
-      walkKnight(p, travel, direction > 0);
-      return;
-    }
-    const bend = smooth((p - reachWall) / 0.18);
-    const lean = smooth((p - 0.88) / 0.12);
-    const atWall = p >= reachWall;
-    const x = mix(pierX, stopX, travel) + 3 * bend;
-    const y = groundY(x);
-    const hip = mix(-24.5, -5, bend);
-    const lift = 0.5 * sin(t * 2);
-    const shoulder = hip - 15 + lift;
-    // In local coordinates positive x is behind the knight. Slide his
-    // shoulders back against the masonry only once his weight is down.
-    const back = 6 * lean - 2 * sin(PI * bend);
-    const fishing = 1 - smooth(p / leavePier);
-    if (fishing) {
-      ctx.globalAlpha = fishing;
-      fish(t, lift);
+    if (!sheet.complete || !sheet.naturalWidth) return;
+    if (p < leavePier) {
+      const lower = Math.floor(4 * p / leavePier);
+      const frame = lower ? 23 + lower : 20 + Math.floor(t * 3) % 4;
+      ctx.globalAlpha = 1 - smooth(p / leavePier);
+      fish(t, frame);
       ctx.globalAlpha = 1;
+      sprite(frame, pierX);
+    } else if (p <= reachWall) {
+      walkKnight(p, direction > 0);
+    } else {
+      // Play the same sequence backwards when rising from the wall.
+      const bend = clamp((p - reachWall) / (1 - reachWall));
+      const frame = bend < 1
+        ? 27 + Math.floor(11 * bend)
+        : idleFire[Math.floor(t * 3) % idleFire.length];
+      sprite(frame, stopX + 3 * smooth(bend), false, bend);
     }
-
-    ctx.save();
-    ctx.translate(snap(x), snap(y));
-    box(-12 - 16 * bend, -1, 29 + round(16 * bend), 2, "#0d182886");
-
-    restingLeg(true, bend, hip, atWall);
-    restingLeg(false, bend, hip, atWall);
-    // The plates follow the line from waist to shoulders.
-    for (let i = 0; i < 16; i++) {
-      const shift = back * (1 - i / 15);
-      box(shift - 6, shoulder + i, 13, 1, ink);
-      box(shift - 5, shoulder + i, 10, 1, i < 7 || i === 9 ? steel : iron);
-    }
-    box(-6, hip - 2, 12, 2, "#582f25");
-    box(-5, hip - 2, 3, 2, "#c49653");
-
-    // Gather the cape between his back and the wall, then pool it at the hem.
-    const length = -shoulder - 6 * (1 - bend);
-    for (let i = 0; i < length; i++) {
-      const v = i / length;
-      const flutter = 7 + 2 * sin(3 * v + t * 2);
-      const left = mix(2 + 2 * v, 4 + 3 * (1 - v), bend);
-      const outside = mix(10 + v * flutter, 11 + 10 * v ** 9, bend);
-      const width = round(outside - left);
-      box(left, shoulder + i, width, 1, ink);
-      box(left + 1, shoulder + i, width - 2, 1, wine);
-      box(left + width - 3, shoulder + i, 2, 1, rust);
-      box(left + width * 0.4, shoulder + i, 1, 1, "#b04431");
-    }
-
-    helmet(back - 7, shoulder - 9, bend > 0);
-    box(back - 6, shoulder - 1, 13, 3, wine);
-    box(back - 5, shoulder - 1, 10, 1, rust);
-
-    // Rest the forearm on the raised knee.
-    const elbowX = mix(-2, -3, bend);
-    const elbowY = shoulder + 12 - 8 * bend;
-    const handX = mix(mix(-4, -13, bend), -14, fishing);
-    const handY = shoulder + mix(17 - 10 * bend, 9, fishing);
-    limb(back, shoulder + 4, elbowX, elbowY, 6);
-    limb(elbowX, elbowY, handX, handY, 5);
-    box(handX - 2, handY, 5, 4, ink);
-    box(handX - 2, handY, 4, 2, iron);
-    box(back - 5, shoulder + 2, 10, 6, ink);
-    box(back - 4, shoulder + 2, 8, 4, steel);
-    box(back - 3, shoulder + 2, 6, 1, bend ? ember : rim);
-    box(back - 4, shoulder + 5, 8, 1, iron);
-    if (bend > 0) {
-      box(back - 7, shoulder - 4, 1, 2, ember);
-      box(handX - 2, handY, 4, 1, ember);
-    }
-    ctx.restore();
   }
 
   // The intact edge faces the fire. The broken courses taper into the forest.
@@ -381,5 +266,7 @@
   document.addEventListener("visibilitychange", sync);
   reduced.addEventListener("change", sync);
   new MutationObserver(sync).observe(document.body, {attributes: true, attributeFilter: ["class"]});
+  sheet.addEventListener("load", sync);
+  sheet.src = "/pictures/knight.png";
   sync();
 })();
