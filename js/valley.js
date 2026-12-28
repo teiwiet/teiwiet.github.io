@@ -84,17 +84,11 @@
   // Row 1: walk 0–15, turn 16–19. Row 2: fishing 20–26, rest 27–39.
   const sheet = new Image();
   ctx.imageSmoothingEnabled = false;
-  // Time (ms) and distance (px) for the 16 poses of a limping stride.
-  // Linger on the sound leg, drag the other boot, then get off it quickly.
-  // The final entry is the next heel strike, 34 px farther along the bank.
-  const stride = [
-    [0, 0],   [55, 3],   [105, 6],  [160, 9],
-    [215, 11], [275, 13], [340, 15], [415, 16],
-    [500, 17], [585, 18], [660, 19], [725, 21],
-    [785, 23], [840, 25], [895, 28], [945, 31], [1000, 34]
-  ];
-  const [strideMs, stridePx] = stride[stride.length - 1];
-  const travelMs = (stopX - pierX) / stridePx * strideMs;
+  // Match the planted boot's offset in the atlas, alternating legs every step.
+  const stepOffsets = [0, 2, 5, 8, 10, 12, 15, 18];
+  const steps = 10, stepMs = 500;
+  const stepPx = (stopX - pierX) / steps;
+  const travelMs = steps * stepMs;
   const rodMs = 280, turnMs = 320, sitMs = 1080;
   const duration = rodMs + 2 * turnMs + travelMs + sitMs;
   const leavePier = rodMs / duration, turnTime = turnMs / duration;
@@ -113,17 +107,13 @@
   }
 
   function walkKnight(p, outbound) {
-    // Select the nearest authored pose. Drive the feet and body from
-    // the same distance so the planted boot stays put during the limp.
-    const ms = Math.min(travelMs, Math.max(0, p * duration - rodMs - turnMs));
-    const cycle = Math.floor(ms / strideMs);
-    const within = ms % strideMs;
-    const last = stride.length - 1;
-    let i = 0;
-    while (i < last && within >= (stride[i][0] + stride[i + 1][0]) / 2) i++;
-    const x = pierX + cycle * stridePx + stride[i][1];
-    // Read the poses forward on the way back as scene time runs backwards.
-    let frame = (outbound ? i : last - i) % last;
+    const travel = clamp((p * duration - rodMs - turnMs) / travelMs);
+    const frames = steps * stepOffsets.length;
+    const index = round(travel * frames);
+    const step = Math.floor(index / stepOffsets.length);
+    const x = pierX + step * stepPx + stepOffsets[index % stepOffsets.length];
+    // Scene time reverses on the return trip. Keep the walk playing forward.
+    let frame = (outbound ? index : frames - index) % (2 * stepOffsets.length);
     let right = outbound;
     const turn = Math.min(p - leavePier, reachWall - p) / turnTime;
     if (turn < 1) {
