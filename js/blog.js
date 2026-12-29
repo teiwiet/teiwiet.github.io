@@ -163,8 +163,11 @@ function parseOrder(filename, meta) {
 }
 
 // ===== TỰ NẠP DANH SÁCH .md TỪ GITHUB =====
-async function loadBlogIndex() {
-  if (blogIndexLoaded) return;
+async function loadBlogIndex(preferredId) {
+  if (blogIndexLoaded && (!preferredId || blogs.some(b => b.id === preferredId))) {
+    if (preferredId) openBlog(preferredId);
+    return;
+  }
 
   blogList.innerHTML = '<li style="padding:8px;color:gray">Đang tải danh sách…</li>';
 
@@ -172,16 +175,25 @@ async function loadBlogIndex() {
   const api = "https://api.github.com/repos/" + BLOG_REPO + "/contents/" + BLOG_DIR;
 
   let files;
+  let usingFallback = false;
   try {
     const res = await fetch(api, { headers: { Accept: "application/vnd.github+json" } });
     if (!res.ok) throw new Error("GitHub API " + res.status);
     const data = await res.json();
     files = data.filter(f => f.type === "file" && /\.md$/i.test(f.name));
   } catch (e) {
-    blogList.innerHTML =
-      '<li style="padding:8px;color:#a00">Không tải được danh sách bài viết<br>' +
-      '<span style="color:gray;font-size:11px">' + e.message + '</span></li>';
-    return;
+    // A project can still open its local Markdown when the GitHub index is unavailable.
+    if (!preferredId) {
+      blogList.innerHTML =
+        '<li style="padding:8px;color:#a00">Không tải được danh sách bài viết<br>' +
+        '<span style="color:gray;font-size:11px">' + e.message + '</span></li>';
+      return;
+    }
+    files = [];
+    usingFallback = true;
+  }
+  if (preferredId && !files.some(f => f.name === preferredId + ".md")) {
+    files.push({ name: preferredId + ".md" });
   }
 
   // tải nội dung từng file (cùng origin) để lấy title/date/order + cache luôn
@@ -218,7 +230,7 @@ async function loadBlogIndex() {
     return b.id.localeCompare(a.id);
   });
 
-  blogIndexLoaded = true;
+  blogIndexLoaded = !usingFallback;
 
   if (!blogs.length) {
     blogList.innerHTML = '<li style="padding:8px;color:gray">Chưa có file .md nào trong /' + BLOG_DIR + '</li>';
@@ -227,7 +239,7 @@ async function loadBlogIndex() {
   }
 
   renderBlogList();
-  openBlog(blogs[0].id); // mở sẵn bài đầu danh sách
+  openBlog(preferredId || blogs[0].id);
 }
 
 // ===== RENDER DANH SÁCH BÀI VIẾT (cột trái) =====
@@ -364,7 +376,7 @@ blogContent.addEventListener("click", (e) => {
 });
 
 // ===== MỞ / ĐÓNG CỬA SỔ =====
-function openBlogWindow() {
+function openBlogWindow(preferredId) {
   blogWindow.style.display = "flex";
   if (!blogWindow.style.left) {
     blogWindow.style.left = "180px";
@@ -373,11 +385,11 @@ function openBlogWindow() {
   bringToFront(blogWindow);          // dùng chung từ docs.js
   addTaskbarBtn(blogWindow, "📖 WriteUp");
 
-  loadBlogIndex();                   // tự quét .md trong blog/ (chỉ chạy lần đầu)
+  return loadBlogIndex(preferredId);
 }
 
-writeupIcon.onclick = openBlogWindow;
-writeupIcon.ondblclick = openBlogWindow;
+writeupIcon.onclick = () => openBlogWindow();
+writeupIcon.ondblclick = writeupIcon.onclick;
 
 closeBlog.onclick = () => { blogWindow.style.display = "none"; removeTaskbarBtn(blogWindow); };
 minBlog.onclick   = () => { blogWindow.style.display = "none"; };

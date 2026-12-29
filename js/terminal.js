@@ -122,7 +122,7 @@
         return;
       }
       const id = name.replace(/\.txt$/i, "");
-      const p = typeof projects !== "undefined" && projects.find((x) => x.id === id);
+      const p = typeof findProject === "function" && findProject(id);
       if (p) {
         print(p.summary);
         return;

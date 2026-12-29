@@ -550,6 +550,7 @@ body {
 #docsPreview .project-name { font-size: 18px; line-height: 1.2; }
 #docsPreview p { font: 14px/1.5 Tahoma, Arial, sans-serif; }
 #docsPreview .tag { font-size: 12px; }
+#docsPreview .project-links { margin-top: 10px; }
 #docsOpen { min-width: 115px; min-height: 29px; font-size: 13px; }
 #docsWindow .status-bar-field { margin-block: 0; }
 #projectWindow {

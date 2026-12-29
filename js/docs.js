@@ -7,70 +7,60 @@ const projects = [
   {
     id: "firmware-exploit",
     name: "Firmware Exploitation Research",
-    summary: "End-to-end security research on multiple MIPS-based routers — from hardware-level firmware extraction through emulation and analysis to working exploits.",
+    repo: "https://github.com/teiwiet/tenda-ac10-vulnerabilities",
+    advisory: "https://github.com/teiwiet/tenda-ac10-vulnerabilities/blob/main/advisory-fromAdvSetLanip.md",
+    writeup: "1_tenda",
+    summary: "Firmware research on the Tenda AC10 V4.0 router, with two vulnerabilities reported through VulDB.",
     bullets: [
-      "Acquired firmware at the hardware level: after probing the PCB for UART and getting only garbled output, dumped firmware directly from SPI flash with a CH341A programmer instead of relying on vendor binaries.",
-      "Unpacked filesystems with binwalk and emulated services in QEMU (user- & system-mode) for dynamic analysis; recovered hardcoded credentials and private keys via static analysis.",
-      "Built working exploits for two known vulnerabilities: a command injection achieving arbitrary command execution (validated under GDB), and a stack buffer overflow in TP-Link WR740N httpd, assessed on a no-ASLR MIPS target."
+      "Identified a stack-based buffer overflow (CVE-2026-16248) and an authentication bypass (CVE-2026-19924).",
+      "Extracted firmware from SPI flash and analyzed the filesystem and services with Binwalk and QEMU.",
+      "Published a technical write-up and a security advisory."
     ],
-    tech: ["MIPS", "Ghidra", "Binwalk", "QEMU", "GDB", "CH341A", "UART", "SPI flash"],
-    // netgear/tplink writeup chưa viết riêng -> trỏ vào mục WriteUp trong site
-    // thay vì link ngoài chết; thêm blog.id để trỏ thẳng bài cụ thể khi viết xong.
-    links: [
-      { label: "Read WriteUp", writeup: true }
-    ]
-  },
-  {
-    id: "binary-fuzzer",
-    name: "Binary Fuzzer",
-    summary: "Mutation-based firmware fuzzer written in Rust, targeting MIPS/ARM binaries via QEMU user-mode emulation.",
-    bullets: [
-      "Implemented a multi-strategy mutator (bit flip, byte flip, format string injection, path traversal, null bytes) with crash-driven corpus growth.",
-      "Developed an ELF static analyzer that scores and prioritizes high-risk binaries by dangerous function presence (strcpy, system, execve) and input entry points (recv, scanf).",
-      "Designed a modular harness supporting both native and QEMU execution modes with configurable timeout handling."
-    ],
-    tech: ["Rust", "QEMU", "MIPS", "ARM", "ELF"],
-    links: []
+    tech: ["Binwalk", "QEMU", "CH341A", "UART", "SPI flash"]
   },
   {
     id: "kprowl",
-    name: "kprowl — eBPF Sandbox",
-    summary: "An eBPF-based dynamic analysis sandbox (C + libbpf) that traces an untrusted binary's runtime behavior — process execution, file access, and network connections — without modifying the target or using a heavyweight VM.",
+    name: "kprowl — eBPF Dynamic Analysis Sandbox",
+    repo: "https://github.com/teiwiet/kprowl",
+    summary: "A Linux monitoring tool that uses eBPF to trace process activity, file access and network connections.",
     bullets: [
-      "Implemented process-tree scoping via a BPF hash map seeded before execve (pipe-synchronized fork/exec) and sched_process_fork propagation, isolating the target and its descendants from system-wide noise.",
-      "Attached BPF programs to kernel tracepoints (execve, openat, connect, fork/exit), streaming events to user space through a BPF ring buffer with CO-RE for cross-kernel portability.",
-      "Added structured JSON output, loader/runtime noise filtering, and a process-tree / timeline report."
+      "Built two monitoring modes for a single program and its children or the whole system.",
+      "Made it possible to switch modes through a configuration map without recompiling.",
+      "Streamed kernel events to user space through a BPF ring buffer and used CO-RE for portability across kernels."
     ],
-    tech: ["C", "libbpf", "eBPF", "CO-RE", "Linux Kernel"],
-    links: []
+    tech: ["C", "libbpf", "eBPF", "CO-RE", "Linux Kernel"]
   },
   {
-    id: "fw-analyzer",
-    name: "Firmware Security Analyzer",
-    summary: "An automated CLI firmware security analysis pipeline for IoT firmware.",
+    id: "firmlyzer",
+    name: "Firmware Toolkit",
+    repo: "https://github.com/teiwiet/firmlyzer",
+    summary: "A Rust command-line toolkit for analyzing and testing IoT and router firmware.",
     bullets: [
-      "Implemented firmware extraction and architecture detection (MIPS/ARM) using binwalk and ELF inspection.",
-      "Built static scanners to detect hardcoded credentials, private keys, and unsafe functions in extracted filesystems.",
-      "Implemented heuristics to identify command injection patterns and dangerous system calls.",
-      "Detected embedded web servers and CGI endpoints, surfacing potential web attack surfaces."
+      "Combined firmware unpacking, binary analysis, secret scanning and fuzz testing in one CLI.",
+      "Used goblin to inspect ELF symbols and rayon to process files in parallel.",
+      "Added a mutation-based fuzzer that saves inputs associated with crashes for later analysis."
     ],
-    tech: ["Binwalk", "ELF", "MIPS", "ARM", "CLI"],
-    links: []
+    tech: ["Rust", "ELF", "CLI", "goblin", "rayon"]
   },
   {
     id: "os-dev",
-    name: "OS Development",
+    name: "Operating System Development",
     status: "Ongoing",
-    summary: "A hobby x86 operating system built from scratch in C and Assembly.",
+    repo: "https://github.com/teiwiet/TeiOS3",
+    summary: "TeiOS3 is a hobby x86 operating system written in C and Assembly.",
     bullets: [
       "Implemented bootloader interaction and early kernel initialization.",
-      "Built simple framebuffer-based graphics modules for basic rendering.",
-      "Exploring low-level system components and kernel architecture."
+      "Built framebuffer graphics modules for basic rendering."
     ],
-    tech: ["C", "Assembly", "x86", "Bare-metal"],
-    links: []
+    tech: ["C", "Assembly", "x86", "Bare-metal"]
   }
 ];
+
+// The previous portfolio listed the toolkit as two separate projects.
+function findProject(id) {
+  if (id === "binary-fuzzer" || id === "fw-analyzer") id = "firmlyzer";
+  return projects.find(project => project.id === id);
+}
 
 // ===== ELEMENTS =====
 const docsIcon = document.getElementById("docsIcon");
@@ -163,6 +153,17 @@ function projectTags(file) {
     file.tech.map(t => '<span class="tag">' + t + '</span>').join("") + '</div>';
 }
 
+function projectLinks(file) {
+  let links = `<a class="link-btn" href="${file.repo}" target="_blank" rel="noopener">View on GitHub</a>`;
+  if (file.advisory) {
+    links += `<a class="link-btn" href="${file.advisory}" target="_blank" rel="noopener">Advisory</a>`;
+  }
+  if (file.writeup) {
+    links += `<a class="link-btn" href="/blog/${file.writeup}.md" data-open-writeup="${file.writeup}">Read write-up</a>`;
+  }
+  return '<div class="project-links">' + links + '</div>';
+}
+
 function selectFile(item, file) {
   selectedFile = file;
   docsGrid.querySelectorAll(".selected").forEach(el => {
@@ -173,7 +174,7 @@ function selectFile(item, file) {
   item.setAttribute("aria-pressed", "true");
   docsPreview.innerHTML = projectHeader(file) + (file === secretFile
     ? '<p>Text document</p>'
-    : '<p>' + file.summary + '</p>' + projectTags(file));
+    : '<p>' + file.summary + '</p>' + projectTags(file) + projectLinks(file));
   docsPreview.scrollTop = 0;
   docsOpen.textContent = file === secretFile ? "Open in Notepad" : "Open project";
 }
@@ -237,10 +238,10 @@ docsGrid.addEventListener("keydown", event => {
   const item = items[next];
   if (!item) return;
   item.focus();
-  selectFile(item, projects.find(p => p.id === item.dataset.id) || secretFile);
+  selectFile(item, findProject(item.dataset.id) || secretFile);
 });
 
-// Share a project without including tracking parameters or the current filter.
+// Keep existing portfolio bookmarks working. Copy the repository URL from the CV.
 const projectHash = p => "#project/" + p.id;
 let copyTimer;
 
@@ -249,7 +250,7 @@ function showProjectLink(project) {
   copyProjectLink.textContent = "Copy link";
   projectToolbar.hidden = !project;
   const hash = project ? projectHash(project) : "";
-  projectUrl.value = project ? location.href.split(/[?#]/)[0] + hash : "";
+  projectUrl.value = project?.repo || "";
   if (location.hash.startsWith("#project/") && location.hash !== hash) {
     history.replaceState(history.state, "", location.href.split("#")[0] + hash);
   }
@@ -273,7 +274,8 @@ copyProjectLink.onclick = async () => {
 };
 
 function openLinkedProject() {
-  const file = projects.find(p => projectHash(p) === location.hash);
+  if (!location.hash.startsWith("#project/")) return;
+  const file = findProject(location.hash.slice("#project/".length));
   if (!file) return;
   if (!file.tech.includes(docsTech.value)) docsTech.value = "";
   selectedFile = file;
@@ -297,7 +299,7 @@ function openTextFile(filename, content) {
 
 // ===== MỞ CHI TIẾT DỰ ÁN =====
 function openProject(id) {
-  const p = projects.find(x => x.id === id);
+  const p = findProject(id);
   if (!p) return;
 
   showProjectLink(p);
@@ -308,25 +310,14 @@ function openProject(id) {
   // overview
   html += '<fieldset><legend>Overview</legend><p>' + p.summary + '</p></fieldset>';
 
+  html += '<fieldset><legend>Links</legend>' + projectLinks(p) + '</fieldset>';
+
   // highlights
   html += '<fieldset><legend>Highlights</legend><ul class="project-bullets">';
   p.bullets.forEach(b => { html += '<li>' + b + '</li>'; });
   html += '</ul></fieldset>';
 
   html += '<fieldset><legend>Tech</legend>' + projectTags(p) + '</fieldset>';
-
-  // links
-  if (p.links && p.links.length) {
-    html += '<fieldset><legend>Links</legend><div class="project-links">';
-    p.links.forEach(l => {
-      if (l.writeup) {
-        html += '<a class="link-btn" href="#" data-open-writeup="' + (l.blogId || "") + '">' + l.label + '</a>';
-      } else {
-        html += '<a class="link-btn" href="' + l.url + '" target="_blank" rel="noopener">' + l.label + '</a>';
-      }
-    });
-    html += '</div></fieldset>';
-  }
 
   projectContent.innerHTML = html;
   projectContent.scrollTop = 0;
@@ -369,24 +360,15 @@ projectWindow.addEventListener("keydown", event => {
 minProject.onclick = () => { projectWindow.style.display = "none"; };
 
 // ===== LINK "Đọc WriteUp" TRONG PROJECT -> MỞ CỬA SỔ WRITEUP =====
-projectContent.addEventListener("click", (e) => {
-  const a = e.target.closest("[data-open-writeup]");
-  if (!a) return;
-  e.preventDefault();
-
-  projectWindow.style.display = "none"; // nhường chỗ cho cửa sổ WriteUp
-  openBlogWindow(); // định nghĩa trong blog.js
-
-  const blogId = a.dataset.openWriteup;
-  if (blogId) {
-    // đợi index bài viết nạp xong (loadBlogIndex chạy async trong openBlogWindow) rồi mở đúng bài
-    const tryOpen = () => {
-      if (!blogIndexLoaded) { setTimeout(tryOpen, 150); return; }
-      if (blogs.some(b => b.id === blogId)) openBlog(blogId);
-    };
-    tryOpen();
-  }
-});
+function openProjectWriteup(event) {
+  const link = event.target.closest("[data-open-writeup]");
+  if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (event.currentTarget === projectContent) projectWindow.style.display = "none";
+  openBlogWindow(link.dataset.openWriteup);
+}
+docsPreview.addEventListener("click", openProjectWriteup);
+projectContent.addEventListener("click", openProjectWriteup);
 
 // ===== KÉO DI CHUYỂN (dùng makeDraggable từ drag.js) =====
 makeDraggable(docsWindow, document.getElementById("docsWindowHeader"));
