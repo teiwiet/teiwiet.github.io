@@ -95,7 +95,7 @@ body > .window {
 #startMenu .start-menu-items { overflow-y: auto; }
 #startMenu .start-menu-item { min-height: 38px; }
 
-#cvWindow .window-body, #docsWindow .window-body {
+#cvWindow .window-body {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -109,12 +109,40 @@ body > .window {
   font-size: 15px;
 }
 #cvWindow iframe { flex: 1; min-height: 0; margin-top: 6px; }
-#docsGrid { flex: 1; min-height: 0; justify-content: space-evenly; }
-#docsGrid .docs-item { width: 112px; }
-#docsGrid .docs-item span { font-size: 14px; }
+.docs-addressbar { flex-wrap: wrap; padding: 5px 4px; }
+#docsWindow .docs-addr-label { display: none; }
+#docsWindow .docs-addr-field { min-width: 185px; }
+#docsTech { flex: 1; min-width: 155px; height: 40px; font-size: 16px; }
+.docs-layout { display: flex; }
+.docs-layout .docs-preview { display: none; }
+#docsGrid { flex: 1; min-width: 0; }
+#docsGrid .docs-item {
+  min-height: 64px;
+  padding: 9px 12px;
+  gap: 14px;
+  font-size: 15px;
+  touch-action: manipulation;
+}
+#docsGrid .docs-item small { font-size: 13px; }
+#docsGrid .docs-item::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  margin-left: auto;
+  transform: rotate(45deg);
+}
+@media (max-width: 420px), (max-height: 420px) {
+  #docsWindow .docs-addr-field { display: none; }
+}
 #projectWindow .window-body { min-height: 0; flex: 1; }
+.project-toolbar button { min-height: 40px; font-size: 14px; }
+#projectUrl { height: 38px; font-size: 16px; }
 #projectContent {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
   max-height: none;
   font: 15px/1.45 Arial, sans-serif;
   overflow-wrap: anywhere;

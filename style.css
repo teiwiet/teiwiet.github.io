@@ -421,81 +421,174 @@ body {
 .resize-se { bottom: -4px; right: -4px; width: 14px; height: 14px; cursor: nwse-resize; z-index: 11; }
 .resize-sw { bottom: -4px; left: -4px; width: 14px; height: 14px; cursor: nesw-resize; z-index: 11; }
 
-#docsWindow, #projectWindow { flex-direction: column; }
-
-/* ===== MY DOCUMENTS (explorer) ===== */
-.docs-menubar {
-    display: flex;
-    gap: 14px;
-    padding: 2px 8px;
-    font-size: 12px;
-    background: #c0c0c0;
-    border-bottom: 1px solid #808080;
+/* ===== PROJECT EXPLORER ===== */
+#docsWindow, #projectWindow {
+    box-sizing: border-box;
+    flex-direction: column;
 }
-.docs-menubar span { cursor: default; }
-.docs-menubar u { text-decoration: underline; }
-
+#docsWindow {
+    --file-ink: #121621;
+    --file-muted: #505965;
+    --file-bg: #fff;
+    --file-hover: #e2effb;
+    --file-selected: #000080;
+    --preview-top: #dceafa;
+    --preview-line: #184e98;
+    top: clamp(10px, 100vh - 492px, 80px);
+    left: clamp(10px, 100vw - 722px, 160px);
+    width: 710px;
+    height: min(446px, 100vh - 54px);
+}
+#docsWindow > .window-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+}
 .docs-addressbar {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 4px 8px;
-    background: #c0c0c0;
+    padding: 5px 4px;
+    font-size: 12px;
 }
-.docs-addr-label { font-size: 12px; color: #404040; }
 .docs-addr-field {
-    flex: 1;
     display: flex;
+    flex: 1;
     align-items: center;
     gap: 6px;
-    background: #fff;
-    border: 2px inset #fff;
+    padding: 3px 6px;
+    background: var(--file-bg);
+    color: var(--file-ink);
+    border: 2px inset var(--button-highlight, white);
+}
+.docs-addr-field img { width: 16px; height: 16px; }
+#docsTech {
+    width: 180px;
+    height: 26px;
+    font-size: 12px;
+    color: var(--file-ink);
+    background-color: var(--file-bg);
+}
+.docs-layout {
+    display: grid;
+    grid-template-columns: minmax(262px, 39%) minmax(0, 1fr);
+    gap: 4px;
+    flex: 1;
+    min-height: 0;
+    margin: 0 3px 4px;
+}
+.docs-layout .sunken-panel {
+    margin: 0;
+    background: var(--file-bg);
+    color: var(--file-ink);
+    font-family: Tahoma, Arial, sans-serif;
+}
+.docs-grid {
+    overflow-y: auto;
+    padding: 3px;
+}
+.docs-item .project-icon {
+    width: 32px;
+    height: 32px;
+}
+#docsGrid .docs-item {
+    display: flex;
+    align-items: center;
+    text-align: left;
+    gap: 10px;
+    width: 100%;
+    min-height: 54px;
+    padding: 6px 8px;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    box-shadow: none;
+    text-shadow: none;
+    font: bold 13px/1.25 Tahoma, Arial, sans-serif;
+    white-space: normal;
+    cursor: pointer;
+}
+.docs-item small {
+    display: block;
+    font-weight: normal;
+    color: var(--file-muted);
+    font-size: 12px;
+    margin-top: 3px;
+}
+#docsGrid .docs-item:hover { background: var(--file-hover); }
+#docsGrid .docs-item.selected {
+    background: var(--file-selected);
+    color: white;
+}
+.docs-item.selected small { color: #d5e9ff; }
+#docsGrid .docs-item:focus-visible {
+    outline: 1px dotted currentColor;
+    outline-offset: -3px;
+}
+.docs-layout .docs-preview {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: 0;
+    padding: 18px;
+    background: linear-gradient(var(--preview-top), var(--file-bg) 92px);
+}
+#docsPreview {
+    width: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    flex: 1;
+    margin-bottom: 10px;
+}
+#docsPreview .project-header {
+    padding-bottom: 12px;
+    border-bottom: 2px solid var(--preview-line);
+}
+#docsPreview .project-icon { width: 48px; height: 48px; }
+#docsPreview .project-name { font-size: 18px; line-height: 1.2; }
+#docsPreview p { font: 14px/1.5 Tahoma, Arial, sans-serif; }
+#docsPreview .tag { font-size: 12px; }
+#docsOpen { min-width: 115px; min-height: 29px; font-size: 13px; }
+#docsWindow .status-bar-field { margin-block: 0; }
+#projectWindow {
+    top: clamp(10px, 10vh, 90px);
+    left: clamp(10px, 100vw - 612px, 300px);
+}
+#projectWindow .window-body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+.project-toolbar:not([hidden]) {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 5px;
+    margin-bottom: 10px;
+}
+.project-toolbar button {
+    min-width: 86px;
+    min-height: 28px;
     padding: 2px 6px;
     font-size: 12px;
 }
-.docs-addr-field img { width: 16px; height: 16px; }
-
-.docs-grid {
-    background: #fff;
-    margin: 4px;
-    min-height: 240px;
-    padding: 10px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    align-content: flex-start;
-    overflow-y: auto;
+#projectUrl {
+    flex: 1;
+    min-width: 0;
+    height: 26px;
+    font: 12px Tahoma, Arial, sans-serif;
 }
-
-.docs-item {
-    width: 96px;
-    padding: 6px 4px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    text-align: center;
-    cursor: pointer;
-    border: 1px dotted transparent;
-    user-select: none;
+#projectContent:focus-visible {
+    outline: 1px dotted currentColor;
+    outline-offset: 1px;
 }
-.docs-item img { width: 36px; height: 36px; }
-.docs-item span {
-    font-size: 12px;
-    line-height: 1.2;
-    padding: 1px 2px;
-    color: #000;
-}
-.docs-item:hover { border: 1px dotted #808080; }
-.docs-item.selected span {
-    background: #000080;
-    color: #fff;
-}
-.docs-item.selected { border: 1px dotted #000080; }
 
 /* ===== PROJECT VIEWER ===== */
 .project-content {
-    max-height: 68vh;
+    max-height: min(68vh, 90vh - 130px);
+    font: 14px/1.45 Tahoma, Arial, sans-serif;
     overflow-y: auto;
     padding-right: 4px;
 }
@@ -506,7 +599,7 @@ body {
     gap: 12px;
     margin-bottom: 10px;
 }
-.project-icon { width: 40px; height: 40px; }
+.project-icon { flex: none; width: 40px; height: 40px; image-rendering: pixelated; }
 .project-headtext { display: flex; flex-direction: column; gap: 4px; }
 .project-name { font-size: 16px; font-weight: bold; }
 .project-status {

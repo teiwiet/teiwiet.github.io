@@ -90,14 +90,22 @@ body.dark .playlist-item .pl-artist { color: #9a9a9a; }
 body.dark .playlist-item.active .pl-artist { color: #b9c8e6; }
 body.dark .video-controls { background: var(--surface); border-top-color: var(--button-highlight); }
 
-/* ====== MY DOCUMENTS ====== */
-body.dark .docs-menubar { background: var(--surface); border-bottom-color: var(--button-shadow); }
-body.dark .docs-addressbar { background: var(--surface); }
-body.dark .docs-addr-label { color: #c4c4c4; }
-body.dark .docs-addr-field { background: #232323; color: #dcdcdc; }
-body.dark .docs-grid { background: #1d1d1d; }
-body.dark .docs-item span { color: #e4e4e4; }
-body.dark .docs-item:hover { border-color: #666; }
+/* ====== PROJECTS ====== */
+body.dark #docsWindow {
+  --file-ink: #e4e4e4;
+  --file-muted: #b8c5d4;
+  --file-bg: #1d1d1d;
+  --file-hover: #303d50;
+  --file-selected: #1a4382;
+  --preview-top: #263955;
+  --preview-line: #679bda;
+}
+body.dark #docsTech { color-scheme: dark; }
+body.dark #docsOpen, body.dark .project-toolbar button {
+  background: var(--button-face);
+  color: var(--text-color);
+}
+body.dark #projectUrl { color: var(--text-color); background: #232323; }
 
 /* ====== NOTEPAD ====== */
 body.dark .txt-file { background: #1d1d1d; color: #e4e4e4; }

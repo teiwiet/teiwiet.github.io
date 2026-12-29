@@ -87,7 +87,7 @@
   const ITEMS = [
     { label: "About Me", icon: "/pictures/msagent-2.png", action: () => click("aboutIcon") },
     { label: "Music", icon: "/pictures/CDPlayer_Icon.png", action: () => click("musicDesktopIcon") },
-    { label: "My Documents", icon: "/pictures/directory_open_file_mydocs-1.png", action: () => click("docsIcon") },
+    { label: "Projects", icon: "/pictures/directory_open_file_mydocs-1.png", action: () => click("docsIcon") },
     { label: "WriteUp", icon: "/pictures/help_book_computer-0.png", action: () => click("writeupIcon") },
     { label: "Terminal", icon: "terminal", action: () => click("terminalIcon") },
     { sep: true },

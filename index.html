@@ -43,8 +43,8 @@
       <span><a href="#" onclick="return false;">Music</a></span>
     </div>
     <div class="icon" id="docsIcon">
-      <img src="/pictures/directory_open_file_mydocs-1.png" alt="My Documents">
-      <span><a href="#" onclick="return false;">My Documents</a></span>
+      <img src="/pictures/directory_open_file_mydocs-1.png" alt="">
+      <span><a href="#" onclick="return false;">Projects</a></span>
     </div>
     <div class="icon" id="writeupIcon">
       <img src="/pictures/help_book_computer-0.png" alt="WriteUp">
@@ -122,30 +122,36 @@
 
   </div>
 
-  <!-- My Documents -->
-  <div class="window" id="docsWindow" style="display:none; width:560px;">
+  <!-- Projects -->
+  <div class="window" id="docsWindow" style="display:none;">
     <div class="title-bar" id="docsWindowHeader">
-      <div class="title-bar-text">My Documents</div>
+      <div class="title-bar-text">Projects</div>
       <div class="title-bar-controls">
         <button aria-label="Minimize" id="minDocs"></button>
         <button aria-label="Maximize" id="maxDocs"></button>
         <button aria-label="Close" id="closeDocs"></button>
       </div>
     </div>
-    <div class="window-body" style="margin:0;">
-      <div class="docs-menubar">
-        <span><u>F</u>ile</span><span><u>E</u>dit</span><span><u>V</u>iew</span><span><u>H</u>elp</span>
-      </div>
+    <div class="window-body">
       <div class="docs-addressbar">
         <span class="docs-addr-label">Address</span>
         <div class="docs-addr-field">
           <img src="/pictures/directory_open_file_mydocs-1.png" alt="">
           <span>C:\My Documents\Projects</span>
         </div>
+        <select id="docsTech" aria-label="Filter projects by technology">
+          <option value="">All technologies</option>
+        </select>
       </div>
-      <div class="docs-grid sunken-panel" id="docsGrid"></div>
+      <div class="docs-layout">
+        <div class="docs-grid sunken-panel" id="docsGrid" role="group" aria-label="Project files"></div>
+        <section class="docs-preview sunken-panel" aria-label="Preview">
+          <div id="docsPreview" aria-live="polite"></div>
+          <button type="button" id="docsOpen">Open project</button>
+        </section>
+      </div>
       <div class="status-bar">
-        <p class="status-bar-field" id="docsStatus">0 object(s)</p>
+        <p class="status-bar-field" id="docsStatus" role="status"></p>
         <p class="status-bar-field">Tran Huy Viet</p>
       </div>
     </div>
@@ -162,7 +168,12 @@
       </div>
     </div>
     <div class="window-body">
-      <div class="project-content" id="projectContent"></div>
+      <div class="project-toolbar" id="projectToolbar" hidden>
+        <button type="button" id="backToProjects">← Projects</button>
+        <input id="projectUrl" type="text" readonly aria-label="Project link">
+        <button type="button" id="copyProjectLink" aria-live="polite">Copy link</button>
+      </div>
+      <div class="project-content" id="projectContent" tabindex="0" role="region" aria-labelledby="projectTitle"></div>
     </div>
   </div>
 

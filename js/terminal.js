@@ -86,7 +86,7 @@
       print("  about         short intro");
       print("  ls            list projects");
       print("  cat <file>    read a file (try: cat secret.txt)");
-      print("  open <app>    open an app: music | docs | cv | writeup");
+      print("  open <app>    open an app: music | projects | cv | writeup");
       print("  neofetch      flex the system");
       print("  duck          summon another duck");
       print("  date          current date/time");
@@ -143,7 +143,7 @@
         map[target]();
         print("Opening " + target + "...");
       } else {
-        print("open: don't know how to open '" + (args[0] || "") + "'. Try: music, docs, cv, writeup");
+        print("open: don't know how to open '" + (args[0] || "") + "'. Try: music, projects, cv, writeup");
       }
     },
     neofetch() {

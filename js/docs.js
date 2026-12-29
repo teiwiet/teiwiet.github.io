@@ -1,7 +1,6 @@
-// docs.js — cửa sổ "My Documents" + danh sách dự án lấy từ CV
+// docs.js — cửa sổ Projects và danh sách dự án lấy từ CV
 
 // ===== DỮ LIỆU DỰ ÁN =====
-const FOLDER_ICON = "/pictures/directory_open_file_mydocs-1.png";
 const DOC_ICON = "/pictures/help_book_computer-0.png";
 
 const projects = [
@@ -85,6 +84,9 @@ const maxDocs = document.getElementById("maxDocs");
 const projectWindow = document.getElementById("projectWindow");
 const projectTitle = document.getElementById("projectTitle");
 const projectContent = document.getElementById("projectContent");
+const projectToolbar = document.getElementById("projectToolbar");
+const projectUrl = document.getElementById("projectUrl");
+const copyProjectLink = document.getElementById("copyProjectLink");
 const closeProject = document.getElementById("closeProject");
 const minProject = document.getElementById("minProject");
 const maxProject = document.getElementById("maxProject");
@@ -132,56 +134,163 @@ function removeTaskbarBtn(win) {
   }
 }
 
-// ===== RENDER LƯỚI DỰ ÁN =====
-function renderDocsGrid() {
-  docsGrid.innerHTML = "";
-  projects.forEach(p => {
-    const item = document.createElement("div");
-    item.className = "docs-item";
-    item.dataset.id = p.id;
-    item.innerHTML =
-      '<img src="' + FOLDER_ICON + '" alt="">' +
-      '<span>' + p.name + '</span>';
+// ===== PROJECT EXPLORER =====
+const docsTech = document.getElementById("docsTech");
+const docsPreview = document.getElementById("docsPreview");
+const docsOpen = document.getElementById("docsOpen");
+const secretFile = { id: "secret", name: "secret.txt" };
+let selectedFile = projects[0];
 
-    // Trên điện thoại chỉ cần chạm một lần.
-    item.onclick = () => {
-      docsGrid.querySelectorAll(".docs-item").forEach(el => el.classList.remove("selected"));
-      item.classList.add("selected");
-      if (mobileMode.matches) openProject(p.id);
-    };
-    item.ondblclick = () => openProject(p.id);
+function projectIcon(file) {
+  if (file === secretFile) return '<img class="project-icon" src="' + DOC_ICON + '" alt="">';
+  return `<svg class="project-icon" viewBox="0 0 32 32" aria-hidden="true">
+    <use href="/pictures/projects.svg#${file.id}"></use>
+  </svg>`;
+}
 
-    docsGrid.appendChild(item);
+function projectHeader(file) {
+  return `<div class="project-header">
+    ${projectIcon(file)}
+    <div class="project-headtext">
+      <div class="project-name">${file.name}</div>
+      ${file.status ? '<span class="project-status">' + file.status + '</span>' : ''}
+    </div>
+  </div>`;
+}
+
+function projectTags(file) {
+  return '<div class="project-tags">' +
+    file.tech.map(t => '<span class="tag">' + t + '</span>').join("") + '</div>';
+}
+
+function selectFile(item, file) {
+  selectedFile = file;
+  docsGrid.querySelectorAll(".selected").forEach(el => {
+    el.classList.remove("selected");
+    el.setAttribute("aria-pressed", "false");
   });
+  item.classList.add("selected");
+  item.setAttribute("aria-pressed", "true");
+  docsPreview.innerHTML = projectHeader(file) + (file === secretFile
+    ? '<p>Text document</p>'
+    : '<p>' + file.summary + '</p>' + projectTags(file));
+  docsPreview.scrollTop = 0;
+  docsOpen.textContent = file === secretFile ? "Open in Notepad" : "Open project";
+}
 
-  // 📄 file bí mật (easter egg)
-  const secret = document.createElement("div");
-  secret.className = "docs-item";
-  secret.dataset.id = "secret";
-  secret.innerHTML =
-    '<img src="' + DOC_ICON + '" alt="">' +
-    '<span>secret.txt</span>';
-  secret.onclick = () => {
-    docsGrid.querySelectorAll(".docs-item").forEach(el => el.classList.remove("selected"));
-    secret.classList.add("selected");
-    if (mobileMode.matches) secret.ondblclick();
-  };
-  secret.ondblclick = () => openTextFile("secret.txt", "i'm single");
-  docsGrid.appendChild(secret);
+function openSelectedFile() {
+  if (selectedFile === secretFile) openTextFile(secretFile.name, "i'm single");
+  else openProject(selectedFile.id);
+  projectContent.focus({ preventScroll: true });
+}
 
-  docsStatus.textContent = (projects.length + 1) + " object(s)";
+function fileSubtitle(file, tech) {
+  if (file === secretFile) return "Text document";
+  const tags = file.tech.slice(0, 3);
+  if (tech && !tags.includes(tech)) tags[2] = tech;
+  return tags.join(" · ");
+}
+
+function renderDocsGrid() {
+  const tech = docsTech.value;
+  const files = tech ? projects.filter(p => p.tech.includes(tech)) : [...projects, secretFile];
+  if (!files.includes(selectedFile)) selectedFile = files[0];
+  docsGrid.innerHTML = "";
+  for (const file of files) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "docs-item";
+    item.dataset.id = file.id;
+    item.setAttribute("aria-pressed", "false");
+    item.innerHTML = projectIcon(file) +
+      `<span>${file.name}<small>${fileSubtitle(file, tech)}</small></span>`;
+    item.onclick = event => {
+      selectFile(item, file);
+      // Keyboard activation and touch open directly. A mouse click previews.
+      if (mobileMode.matches || event.detail === 0 || event.pointerType === "touch") openSelectedFile();
+    };
+    item.ondblclick = () => { if (!mobileMode.matches) openSelectedFile(); };
+    docsGrid.appendChild(item);
+    if (file === selectedFile) selectFile(item, file);
+  }
+  docsStatus.textContent = tech
+    ? `${files.length} of ${projects.length} projects`
+    : `${projects.length} projects`;
+}
+
+for (const tech of [...new Set(projects.flatMap(p => p.tech))].sort((a, b) => a.localeCompare(b))) {
+  const option = document.createElement("option");
+  option.value = tech;
+  option.textContent = tech;
+  docsTech.appendChild(option);
+}
+docsTech.onchange = renderDocsGrid;
+docsOpen.onclick = openSelectedFile;
+
+docsGrid.addEventListener("keydown", event => {
+  const items = Array.from(docsGrid.children);
+  const index = items.indexOf(event.target);
+  if (index < 0) return;
+  const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: items.length - 1 }[event.key];
+  if (next === undefined) return;
+  event.preventDefault();
+  const item = items[next];
+  if (!item) return;
+  item.focus();
+  selectFile(item, projects.find(p => p.id === item.dataset.id) || secretFile);
+});
+
+// Share a project without including tracking parameters or the current filter.
+const projectHash = p => "#project/" + p.id;
+let copyTimer;
+
+function showProjectLink(project) {
+  clearTimeout(copyTimer);
+  copyProjectLink.textContent = "Copy link";
+  projectToolbar.hidden = !project;
+  const hash = project ? projectHash(project) : "";
+  projectUrl.value = project ? location.href.split(/[?#]/)[0] + hash : "";
+  if (location.hash.startsWith("#project/") && location.hash !== hash) {
+    history.replaceState(history.state, "", location.href.split("#")[0] + hash);
+  }
+}
+
+projectUrl.onclick = () => projectUrl.select();
+copyProjectLink.onclick = async () => {
+  const url = projectUrl.value;
+  try {
+    await navigator.clipboard.writeText(url);
+    if (projectUrl.value !== url) return;
+    copyProjectLink.textContent = "Copied!";
+  } catch {
+    if (projectUrl.value !== url) return;
+    projectUrl.focus();
+    projectUrl.select();
+    copyProjectLink.textContent = "Selected";
+  }
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => { copyProjectLink.textContent = "Copy link"; }, 2000);
+};
+
+function openLinkedProject() {
+  const file = projects.find(p => projectHash(p) === location.hash);
+  if (!file) return;
+  if (!file.tech.includes(docsTech.value)) docsTech.value = "";
+  selectedFile = file;
+  renderDocsGrid();
+  openDocsWindow();
+  openSelectedFile();
 }
 
 // ===== MỞ FILE TEXT (Notepad) =====
 function openTextFile(filename, content) {
+  showProjectLink(null);
   projectTitle.textContent = filename + " — Notepad";
   projectContent.innerHTML = '<div class="txt-file"></div>';
   projectContent.querySelector(".txt-file").textContent = content;
   projectContent.scrollTop = 0;
 
   projectWindow.style.display = "flex";
-  projectWindow.style.top = "140px";
-  projectWindow.style.left = "340px";
   bringToFront(projectWindow);
   addTaskbarBtn(projectWindow, "📄 " + filename);
 }
@@ -191,17 +300,10 @@ function openProject(id) {
   const p = projects.find(x => x.id === id);
   if (!p) return;
 
+  showProjectLink(p);
   projectTitle.textContent = p.name;
 
-  let html = "";
-
-  // header
-  html += '<div class="project-header">';
-  html += '<img class="project-icon" src="' + DOC_ICON + '" alt="">';
-  html += '<div class="project-headtext">';
-  html += '<div class="project-name">' + p.name + '</div>';
-  if (p.status) html += '<span class="project-status">' + p.status + '</span>';
-  html += '</div></div>';
+  let html = projectHeader(p);
 
   // overview
   html += '<fieldset><legend>Overview</legend><p>' + p.summary + '</p></fieldset>';
@@ -211,12 +313,7 @@ function openProject(id) {
   p.bullets.forEach(b => { html += '<li>' + b + '</li>'; });
   html += '</ul></fieldset>';
 
-  // tech
-  if (p.tech && p.tech.length) {
-    html += '<fieldset><legend>Tech</legend><div class="project-tags">';
-    p.tech.forEach(t => { html += '<span class="tag">' + t + '</span>'; });
-    html += '</div></fieldset>';
-  }
+  html += '<fieldset><legend>Tech</legend>' + projectTags(p) + '</fieldset>';
 
   // links
   if (p.links && p.links.length) {
@@ -235,21 +332,16 @@ function openProject(id) {
   projectContent.scrollTop = 0;
 
   projectWindow.style.display = "flex";
-  projectWindow.style.top = "90px";
-  projectWindow.style.left = "300px";
   bringToFront(projectWindow);
   addTaskbarBtn(projectWindow, "📄 " + p.name);
 }
 
-// ===== MỞ / ĐÓNG MY DOCUMENTS =====
+// ===== MỞ / ĐÓNG PROJECTS =====
 function openDocsWindow() {
   docsWindow.style.display = "flex";
-  if (!docsWindow.style.left) {
-    docsWindow.style.left = "160px";
-    docsWindow.style.top = "80px";
-  }
   bringToFront(docsWindow);
-  addTaskbarBtn(docsWindow, "📁 My Documents");
+  addTaskbarBtn(docsWindow, "📁 Projects");
+  if (!mobileMode.matches) docsGrid.querySelector(".selected")?.focus();
 }
 
 docsIcon.onclick = openDocsWindow;
@@ -258,7 +350,22 @@ docsIcon.onclick = openDocsWindow;
 closeDocs.onclick = () => { docsWindow.style.display = "none"; removeTaskbarBtn(docsWindow); };
 minDocs.onclick = () => { docsWindow.style.display = "none"; };
 
-closeProject.onclick = () => { projectWindow.style.display = "none"; removeTaskbarBtn(projectWindow); };
+closeProject.onclick = () => {
+  showProjectLink(null);
+  projectWindow.style.display = "none";
+  removeTaskbarBtn(projectWindow);
+  if (docsWindow.style.display !== "none") {
+    bringToFront(docsWindow);
+    docsGrid.querySelector(".selected")?.focus();
+  }
+};
+document.getElementById("backToProjects").onclick = () => {
+  closeProject.onclick();
+  if (docsWindow.style.display === "none") openDocsWindow();
+};
+projectWindow.addEventListener("keydown", event => {
+  if (event.key === "Escape") closeProject.onclick();
+});
 minProject.onclick = () => { projectWindow.style.display = "none"; };
 
 // ===== LINK "Đọc WriteUp" TRONG PROJECT -> MỞ CỬA SỔ WRITEUP =====
@@ -291,3 +398,5 @@ makeMaximizable(projectWindow, maxProject);
 
 // ===== KHỞI TẠO =====
 renderDocsGrid();
+window.addEventListener("hashchange", openLinkedProject);
+openLinkedProject();
