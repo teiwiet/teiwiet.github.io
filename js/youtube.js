@@ -93,9 +93,7 @@
     li.className = "playlist-item yt-item";
     li.dataset.yt = id;
     li.innerHTML =
-      '<img class="pl-thumb" src="https://img.youtube.com/vi/' +
-      id +
-      '/mqdefault.jpg" alt="">' +
+      '<img class="pl-thumb" alt="" decoding="async">' +
       '<div class="pl-meta">' +
       '<span class="pl-name">' +
       (t.title || "YouTube video") +
@@ -108,8 +106,10 @@
     playlistEl.appendChild(li);
     t._li = li;
 
-    // chưa có tên -> tự lấy tên (+ kênh) từ YouTube để hiện sẵn như nhạc cũ
-    if (!t.title) fetchTitle(t);
+    whenTrackVisible(li, () => {
+      li.querySelector(".pl-thumb").src = "https://img.youtube.com/vi/" + id + "/mqdefault.jpg";
+      if (!t.title) fetchTitle(t);
+    });
   }
 
   function fetchTitle(t) {
@@ -159,10 +159,12 @@
       ytPlayer.setVolume(Math.round((+volumeSlider.value || 0.5) * 100));
     } else {
       pendingId = t.id;
+      loadYouTubeApi();
     }
   }
   function exitYT() {
     ytMode = false;
+    pendingId = null;
     if (ytPlayer && ytPlayer.pauseVideo) {
       try {
         ytPlayer.pauseVideo();
@@ -179,10 +181,15 @@
   }
 
   /* ---------- YouTube IFrame API ---------- */
-  if (!document.getElementById("ytApi")) {
+  function loadYouTubeApi() {
+    if (document.getElementById("ytApi")) return;
     const s = document.createElement("script");
     s.id = "ytApi";
     s.src = "https://www.youtube.com/iframe_api";
+    s.onerror = () => {
+      s.remove();
+      if (ytMode) nowPlaying.textContent = "Không tải được YouTube";
+    };
     document.head.appendChild(s);
   }
   // YouTube nhớ trạng thái "đã bật caption" ở lần xem trước và tự bật lại cho mọi video sau.
@@ -325,11 +332,7 @@
     });
   if (closeMusicBtn)
     closeMusicBtn.onclick = function () {
-      if (ytPlayer && ytPlayer.pauseVideo) {
-        try {
-          ytPlayer.pauseVideo();
-        } catch (e) {}
-      }
+      if (ytMode) exitYT();
       if (_close) _close();
     };
   /* ---------- KHỞI TẠO: đọc mảng, render hết ---------- */

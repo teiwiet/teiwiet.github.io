@@ -43,17 +43,32 @@
 
   function rand(min, max) { return Math.random() * (max - min) + min; }
 
+  function positionDuck(duck, x, y) {
+    duck.dataset.targetX = x;
+    if ("translate" in duck.style) {
+      duck.style.translate = x + "px " + y + "px";
+    } else {
+      duck.style.left = x + "px";
+      duck.style.top = y + "px";
+    }
+  }
+
+  function desktopHidden() {
+    return document.hidden || document.body.classList.contains("desktop-covered");
+  }
+
   // di chuyển 1 con vịt tới chỗ ngẫu nhiên (tránh taskbar)
   function moveDuck(duck) {
     const w = window.innerWidth, h = window.innerHeight;
     const x = rand(0, Math.max(0, w - 64));
     const y = rand(0, Math.max(0, h - 128));
-    duck.style.setProperty("--dir", x > duck.offsetLeft ? 1 : -1);
-    duck.style.left = x + "px";
-    duck.style.top = y + "px";
+    duck.style.setProperty("--dir", x > (Number(duck.dataset.targetX) || 0) ? 1 : -1);
+    positionDuck(duck, x, y);
   }
 
-  function moveAllDucks() { ducks.forEach(moveDuck); }
+  function moveAllDucks() {
+    if (!desktopHidden()) ducks.forEach(moveDuck);
+  }
 
   // tiếng "quạc" tổng hợp bằng Web Audio (không cần file âm thanh)
   function quack(pitch) {
@@ -82,15 +97,15 @@
     setTimeout(() => duck.classList.remove("duck-bounce"), 450);
   }
 
-  function showBubble(duck, text) {
+  function showBubble(position, text) {
     const b = document.createElement("div");
     b.className = "duck-bubble";
     b.textContent = text;
-    b.style.top = (duck.offsetTop - 26) + "px";
-    b.style.left = duck.offsetLeft + "px";
+    b.style.top = (position.top - 26) + "px";
+    b.style.left = position.left + "px";
     document.body.appendChild(b);
     // căn giữa bong bóng trên đầu vịt
-    const left = duck.offsetLeft + 32 - b.offsetWidth / 2;
+    const left = position.left + 32 - b.offsetWidth / 2;
     b.style.left = Math.max(4, left) + "px";
     setTimeout(() => b.remove(), 1600);
   }
@@ -99,8 +114,7 @@
     if (ducks.length >= MAX_DUCKS) return;
     const d = document.createElement("div");
     d.className = "duck";
-    d.style.left = x + "px";
-    d.style.top = y + "px";
+    positionDuck(d, x, y);
     document.body.appendChild(d);
     registerDuck(d);
     ducks.push(d);
@@ -109,20 +123,21 @@
   function onDuckClick(duck, ev) {
     ev.stopPropagation();
     const pitch = ducks.length > 1 ? rand(1.0, 1.6) : 1.0;
+    const position = duck.getBoundingClientRect();
     quack(pitch);
     bounce(duck);
 
     if (ducks.length < MAX_DUCKS) {
-      showBubble(duck, messages[Math.floor(Math.random() * messages.length)]);
+      showBubble(position, messages[Math.floor(Math.random() * messages.length)]);
       // đẻ thêm 1-2 vịt con gần chỗ bấm
       const n = 1 + Math.round(Math.random());
       for (let i = 0; i < n; i++) {
-        const bx = Math.min(window.innerWidth - 64, Math.max(0, duck.offsetLeft + rand(-60, 60)));
-        const by = Math.min(window.innerHeight - 128, Math.max(0, duck.offsetTop + rand(-60, 60)));
+        const bx = Math.min(window.innerWidth - 64, Math.max(0, position.left + rand(-60, 60)));
+        const by = Math.min(window.innerHeight - 128, Math.max(0, position.top + rand(-60, 60)));
         spawnDuck(bx, by);
       }
     } else {
-      showBubble(duck, "DUCK INVASION");
+      showBubble(position, "DUCK INVASION");
     }
   }
 
@@ -139,10 +154,10 @@
   function scheduleChatter() {
     const delay = rand(8000, 18000); // 8–18 giây
     setTimeout(() => {
-      if (ducks.length > 0) {
+      if (!desktopHidden() && ducks.length > 0) {
         const d = ducks[Math.floor(Math.random() * ducks.length)];
         bounce(d);
-        showBubble(d, messages[Math.floor(Math.random() * messages.length)]);
+        showBubble(d.getBoundingClientRect(), messages[Math.floor(Math.random() * messages.length)]);
       }
       scheduleChatter();
     }, delay);
@@ -158,7 +173,7 @@
     if (mainDuck) {
       bounce(mainDuck);
       quack(1);
-      showBubble(mainDuck, "Quack~ just me now");
+      showBubble(mainDuck.getBoundingClientRect(), "Quack~ just me now");
     }
   }
 

@@ -15,38 +15,45 @@
     return u * u * (3 - 2 * u);
   }
 
-  function box(x, y, w, h, color) {
-    ctx.fillStyle = color;
-    ctx.fillRect(snap(x), snap(y), w, h);
+  function boxPainter(context) {
+    return (x, y, w, h, color) => {
+      context.fillStyle = color;
+      context.fillRect(snap(x), snap(y), w, h);
+    };
   }
+  const box = boxPainter(ctx);
+  const halo = ctx.createRadialGradient(219, 72, 5, 219, 72, 40);
+  halo.addColorStop(0, "#afc9ee49");
+  halo.addColorStop(1, "#afc9ee00");
 
   function sky(t, dusk) {
-    // A low sun over the ridge and two thin banks of mist.
-    ctx.globalAlpha = Math.max(0, 1 - 2 * dusk);
-    for (let y = -10; y <= 10; y++) {
-      const r = round(Math.sqrt(104 - y * y));
-      box(176 - r, 99 + y, 2 * r, 1, "#fff2c9");
+    if (dusk < 0.5) {
+      // A low sun over the ridge and two thin banks of mist.
+      ctx.globalAlpha = 1 - 2 * dusk;
+      for (let y = -10; y <= 10; y++) {
+        const r = round(Math.sqrt(104 - y * y));
+        box(176 - r, 99 + y, 2 * r, 1, "#fff2c9");
+      }
+      const drift = 4 * sin(t / 9);
+      box(138 + drift, 103, 48, 1, "#e4d4ae");
+      box(151 + drift, 102, 17, 1, "#e4d4ae");
+      box(170 - drift, 107, 42, 1, "#d9d5b5");
+      box(199 - drift, 106, 21, 1, "#d9d5b5");
+    } else if (dusk > 0.5) {
+      ctx.globalAlpha = 2 * dusk - 1;
+      ctx.fillStyle = halo;
+      ctx.fillRect(179, 32, 80, 80);
+      for (let y = -10; y <= 10; y++) {
+        const r = round(Math.sqrt(104 - y * y));
+        const cut = Math.sqrt(Math.max(0, 104 - (y + 4) ** 2));
+        box(219 - r, 72 + y, Math.min(2 * r, round(r + 5 - cut)), 1, "#e2ecde");
+      }
     }
-    const drift = 4 * sin(t / 9);
-    box(138 + drift, 103, 48, 1, "#e4d4ae");
-    box(151 + drift, 102, 17, 1, "#e4d4ae");
-    box(170 - drift, 107, 42, 1, "#d9d5b5");
-    box(199 - drift, 106, 21, 1, "#d9d5b5");
-
-    ctx.globalAlpha = Math.max(0, 2 * dusk - 1);
-    const halo = ctx.createRadialGradient(219, 72, 5, 219, 72, 40);
-    halo.addColorStop(0, "#afc9ee49");
-    halo.addColorStop(1, "#afc9ee00");
-    ctx.fillStyle = halo;
-    ctx.fillRect(179, 32, 80, 80);
-    for (let y = -10; y <= 10; y++) {
-      const r = round(Math.sqrt(104 - y * y));
-      const cut = Math.sqrt(Math.max(0, 104 - (y + 4) ** 2));
-      box(219 - r, 72 + y, Math.min(2 * r, round(r + 5 - cut)), 1, "#e2ecde");
-    }
-    for (let i = 0; i < 32; i++) {
-      ctx.globalAlpha = dusk * (0.55 + 0.4 * sin(t * 1.3 + i));
-      box(92 + i * 79 % 187, 45 + i * 29 % 55, 1, 1, "#dddfe0");
+    if (dusk > 0) {
+      for (let i = 0; i < 32; i++) {
+        ctx.globalAlpha = dusk * (0.55 + 0.4 * sin(t * 1.3 + i));
+        box(92 + i * 79 % 187, 45 + i * 29 % 55, 1, 1, "#dddfe0");
+      }
     }
     ctx.globalAlpha = 1;
   }
@@ -293,7 +300,27 @@
     [7, 11, 10, 7],
     [14, 10, 7, 7]
   ];
+  // Keep the two static versions at the canvas's native pixel density.
+  // During the walk the shadows change continuously, so paint them directly.
+  const walls = [];
   function wall(dusk) {
+    if (dusk !== 0 && dusk !== 1) return paintWall(ctx, box, dusk);
+    const x = wallX - 5, y = 130, w = 400 - x, h = 46;
+    if (!walls[dusk]) {
+      const layer = document.createElement("canvas");
+      layer.width = w * 2;
+      layer.height = h * 2;
+      const brush = layer.getContext("2d");
+      if (!brush) return paintWall(ctx, box, dusk);
+      brush.scale(2, 2);
+      brush.translate(-x, -y);
+      paintWall(brush, boxPainter(brush), dusk);
+      walls[dusk] = layer;
+    }
+    ctx.drawImage(walls[dusk], x, y, w, h);
+  }
+
+  function paintWall(ctx, box, dusk) {
     const stone = ["#677371", "#697574", "#536367", "#606c70"];
     ctx.save();
     ctx.translate(wallX, 0);
@@ -333,13 +360,16 @@
     ctx.restore();
   }
 
+  let glow;
   function campfire(t, dusk) {
     ctx.save();
     ctx.translate(fireX, 169);
     const pulse = sin(t * 9) + 0.5 * sin(t * 17);
-    const glow = ctx.createRadialGradient(0, -5, 2, 0, -5, 54);
-    glow.addColorStop(0, "#ff9826");
-    glow.addColorStop(1, "#ff620000");
+    if (!glow) {
+      glow = ctx.createRadialGradient(0, -5, 2, 0, -5, 54);
+      glow.addColorStop(0, "#ff9826");
+      glow.addColorStop(1, "#ff620000");
+    }
     ctx.globalAlpha = dusk * (0.58 + pulse * 0.08);
     ctx.fillStyle = glow;
     ctx.fillRect(-54, -59, 108, 108);
@@ -378,11 +408,14 @@
   // Use elapsed time during the walk and return to 12 fps for the quiet scene.
   const target = () => Number(document.body.classList.contains("dark"));
   let progress = target();
-  let animation, idleTimer;
+  let animation, idleTimer, lastDusk;
 
   function draw(t, direction) {
     const dusk = smooth(progress);
-    scene.style.setProperty("--dusk", dusk);
+    if (dusk !== lastDusk) {
+      scene.style.setProperty("--dusk", dusk);
+      lastDusk = dusk;
+    }
     ctx.clearRect(0, 0, 400, 200);
     sky(t, dusk);
     if (progress !== 0) biteAt = undefined;
@@ -406,12 +439,18 @@
   function sync() {
     cancelAnimationFrame(animation);
     clearInterval(idleTimer);
-    if (document.hidden || reduced.matches) {
+    const covered = document.body.classList.contains("desktop-covered");
+    if (document.hidden || covered || reduced.matches) {
       biteAt = starAt = undefined;
       nod = 0;
     }
     if (document.hidden) return;
     const end = target();
+    if (covered) {
+      if (end === 0 && progress > 0) caught = false;
+      progress = end;
+      return;
+    }
     const start = progress;
     const direction = Math.sign(end - start);
     const started = performance.now();

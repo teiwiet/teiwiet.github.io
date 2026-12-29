@@ -20,8 +20,6 @@ window.loopMode = false;
 window.shuffleMode = false;
 const playlistEl = document.getElementById("playlist");
 
-console.log("MUSIC.JS VERSION = FULL REWRITE 2026");
-
 // ===== PLAYLIST =====
 // Tự liệt kê mọi file nhạc trong thư mục music/ trên GitHub, giống cơ chế WriteUp
 // (blog.js) => chỉ cần thả file .mp4/.mp3/... vào music/, push lên là nó tự hiện.
@@ -39,10 +37,28 @@ const PRIORITY_ORDER = [
 
 let playlist = [];
 let musicIndexLoaded = false;
+let musicIndexRequest;
 
 let currentIndex = 0;
 let loadedIndex = -1; // bài đang nằm trong video (để khỏi nạp lại, giữ buffer)
-const thumbTargets = [];
+// Share a single observer for local previews and YouTube metadata.
+const trackLoaders = new Map();
+const trackObserver = typeof IntersectionObserver === "undefined" ? null :
+    new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const load = trackLoaders.get(entry.target);
+            trackObserver.unobserve(entry.target);
+            trackLoaders.delete(entry.target);
+            if (load) load();
+        }
+    }, { root: playlistEl.parentElement, rootMargin: "60px 0px" });
+
+function whenTrackVisible(item, load) {
+    if (!trackObserver) return load();
+    trackLoaders.set(item, load);
+    trackObserver.observe(item);
+}
 
 // ===== PARSE TÊN BÀI =====
 // "music/Avicii-Without You.mp4" -> { artist: "Avicii", title: "Without You" }
@@ -64,25 +80,28 @@ function formatTrackName(rawSrc) {
 }
 
 // ===== TỰ BẮT THUMBNAIL TỪ VIDEO =====
-// Tạo 1 video ẩn, tua tới 1 khung hình rồi vẽ ra canvas làm ảnh thumb
-function generateThumbnail(rawSrc, imgEl) {
+// Decode one preview at a time and release the video as soon as it is drawn.
+let thumbnailQueue = Promise.resolve();
+function generateThumbnail(rawSrc, imgEl, done) {
     const v = document.createElement("video");
     v.muted = true;
     v.preload = "metadata";
-    v.src = encodeURI(rawSrc);
-    // để off-screen cho trình duyệt chịu decode khung hình
-    v.style.cssText = "position:fixed;left:-9999px;width:160px;height:90px;";
-    document.body.appendChild(v);
-
-    const cleanup = () => { v.remove(); };
-
-    v.addEventListener("loadeddata", () => {
+    v.playsInline = true;
+    const cleanup = () => {
+        clearTimeout(timeout);
+        v.onloadedmetadata = v.onseeked = v.onerror = null;
+        v.removeAttribute("src");
+        v.load();
+        done();
+    };
+    const timeout = setTimeout(cleanup, 8000);
+    v.onloadedmetadata = () => {
         // tua tới ~ giây thứ 3 (hoặc giữa bài nếu ngắn hơn)
         const t = Math.min(3, (v.duration || 6) / 2);
         try { v.currentTime = t; } catch (e) { cleanup(); }
-    }, { once: true });
+    };
 
-    v.addEventListener("seeked", () => {
+    v.onseeked = () => {
         try {
             const canvas = document.createElement("canvas");
             canvas.width = 80;
@@ -93,9 +112,21 @@ function generateThumbnail(rawSrc, imgEl) {
             console.log("Thumb fail:", rawSrc, e);
         }
         cleanup();
-    }, { once: true });
+    };
+    v.onerror = cleanup;
+    v.src = encodeURI(rawSrc);
+}
 
-    v.addEventListener("error", cleanup, { once: true });
+function queueThumbnail(item, src, thumb) {
+    whenTrackVisible(item, () => {
+        thumbnailQueue = thumbnailQueue.then(() => {
+            if (trackObserver && !item.getClientRects().length) {
+                queueThumbnail(item, src, thumb);
+                return;
+            }
+            return new Promise(done => generateThumbnail(src, thumb, done));
+        });
+    });
 }
 
 // ===== RENDER PLAYLIST =====
@@ -116,6 +147,7 @@ function renderPlaylist() {
         const thumb = document.createElement("img");
         thumb.className = "pl-thumb";
         thumb.alt = "";
+        thumb.src = "/pictures/CDPlayer_Icon.png";
 
         const meta = document.createElement("div");
         meta.className = "pl-meta";
@@ -130,18 +162,10 @@ function renderPlaylist() {
         li.onclick = () => playTrack(i);
         playlistEl.insertBefore(li, firstYt); // firstYt = null -> insertBefore hoạt động như appendChild
 
-        // lưu lại để bắt thumbnail sau (khi mở cửa sổ lần đầu)
-        thumbTargets.push({ src: src, el: thumb });
+        if (!navigator.connection?.saveData && /\.(mp4|webm)$/i.test(src)) {
+            queueThumbnail(li, src, thumb);
+        }
     });
-    setActiveTrack(currentIndex);
-}
-
-// bắt thumbnail cho toàn bộ playlist, chỉ chạy 1 lần
-let thumbsReady = false;
-function ensureThumbnails() {
-    if (thumbsReady) return;
-    thumbsReady = true;
-    thumbTargets.forEach(t => generateThumbnail(t.src, t.el));
 }
 
 // ===== HIGHLIGHT BÀI ĐANG PHÁT =====
@@ -173,7 +197,7 @@ async function loadMusicIndex() {
         const data = await res.json();
         files = data.filter(f => f.type === "file" && MUSIC_EXT_RE.test(f.name));
     } catch (e) {
-        nowPlayingText.textContent = "Không tải được danh sách nhạc";
+        if (!playlistEl.querySelector(".yt-item.active")) nowPlayingText.textContent = "Không tải được danh sách nhạc";
         console.error("Music index fetch failed:", e);
         return;
     }
@@ -190,11 +214,14 @@ async function loadMusicIndex() {
     musicIndexLoaded = true;
 
     renderPlaylist();
-    if (playlist.length) {
-        loadVideo(0);
-        currentIndex = 0;
-    } else {
+    if (playlistEl.querySelector(".yt-item.active")) return;
+    if (!playlist.length) {
         nowPlayingText.textContent = "Chưa có file nhạc nào trong /" + MUSIC_DIR;
+    } else if (musicWindow.style.display !== "none") {
+        playTrack(0);
+    } else if (musicWindow._tbBtn) {
+        // Minimized while the index loaded. Keep Play usable without starting audio.
+        loadVideo(0);
     }
 }
 
@@ -229,19 +256,23 @@ function openMusicWindow() {
     musicWindow.style.display = "flex";
     musicWindow.style.top = "120px";
     musicWindow.style.left = "120px";
-    musicWindow.style.width = "1060px";    
-    musicWindow.style.height = "520px"; 
-    currentIndex = 0;
-    if (playlist.length) loadVideo(currentIndex);
-
-    // bắt thumbnail lần đầu mở cửa sổ
-    ensureThumbnails();
-
-    // autoplay hợp lệ vì nằm trong click event
-    videoPlayer.play().catch(err => console.log("Play blocked:", err));
-
+    musicWindow.style.width = "1060px";
+    musicWindow.style.height = "520px";
     bringToFront(musicWindow);
     addTaskbarBtn(musicWindow, "🎵 Music");
+
+    if (!document.getElementById("youtubePlaylist")) {
+        const script = document.createElement("script");
+        script.id = "youtubePlaylist";
+        script.src = "/js/youtube.js";
+        script.onerror = () => script.remove();
+        document.head.appendChild(script);
+    }
+    if (musicIndexLoaded) {
+        if (playlist.length) playTrack(0);
+    } else if (!musicIndexRequest) {
+        musicIndexRequest = loadMusicIndex().finally(() => { musicIndexRequest = null; });
+    }
 }
 
 // ===== CLOSE WINDOW =====
@@ -255,9 +286,6 @@ closeMusic.onclick = () => {
 
 // ===== DESKTOP ICON =====
 musicDesktopIcon.onclick = openMusicWindow;
-
-// double click cho đúng vibe OS 😄
-musicDesktopIcon.ondblclick = openMusicWindow;
 
 // ===== PLAYER CONTROLS =====
 playBtn.onclick = () => videoPlayer.play();
@@ -363,6 +391,3 @@ maxMusic.onclick = () => {
 minMusic.onclick = () => {
     musicWindow.style.display = "none";
 };
-
-// ===== KHỞI TẠO PLAYLIST KHI LOAD TRANG =====
-loadMusicIndex();

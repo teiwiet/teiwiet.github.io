@@ -1,12 +1,15 @@
-function updateClock() {
-    const clock = document.getElementById("clock");
+(function () {
+  const clock = document.getElementById("clock");
+  let timer;
+  function updateClock() {
+    clearTimeout(timer);
+    if (document.hidden) return;
     const now = new Date();
-
-    const hours = now.getHours().toString().padStart(2, "0");
-    const minutes = now.getMinutes().toString().padStart(2, "0");
-
+    const hours = String(now.getHours()).padStart(2, "0");
+    const minutes = String(now.getMinutes()).padStart(2, "0");
     clock.textContent = `${hours}:${minutes}`;
-}
-
-setInterval(updateClock, 1000);
-updateClock();
+    timer = setTimeout(updateClock, 60000 - now.getTime() % 60000);
+  }
+  document.addEventListener("visibilitychange", updateClock);
+  updateClock();
+})();

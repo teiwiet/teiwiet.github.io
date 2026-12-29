@@ -111,6 +111,26 @@ const minBlog     = document.getElementById("minBlog");
 const maxBlog     = document.getElementById("maxBlog");
 
 let blogLoadedId = null;
+let blogIndexRequest;
+
+// Start downloading the parser alongside the index, only when WriteUp opens.
+let parserReady;
+function loadParser() {
+  if (window.marked) return;
+  if (!parserReady) {
+    parserReady = new Promise(resolve => {
+      const script = document.createElement("script");
+      script.src = "https://unpkg.com/marked@12.0.0/marked.min.js";
+      script.onload = resolve;
+      script.onerror = () => {
+        parserReady = null;
+        resolve(); // mdToHtml can still display the plain text.
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return parserReady;
+}
 
 // ===== MARKDOWN -> HTML (an toàn nếu marked chưa load / khác version) =====
 function mdToHtml(md) {
@@ -283,6 +303,7 @@ async function openBlog(id) {
       md = await res.text();
       b.content = md; // cache lại
     } catch (e) {
+      if (id !== blogLoadedId) return;
       blogContent.innerHTML =
         '<h1>:( Không mở được bài viết</h1>' +
         '<p>Không đọc được file: <code>' + b.file + '</code></p>' +
@@ -291,7 +312,15 @@ async function openBlog(id) {
     }
   }
 
-  blogContent.innerHTML = mdToHtml(md) + renderBlogNav(id) + '<div class="blog-comments" id="blogComments"></div>';
+  if (parserReady && !window.marked) await parserReady;
+  if (id !== blogLoadedId) return;
+  const template = document.createElement("template");
+  template.innerHTML = mdToHtml(md) + renderBlogNav(id) + '<div class="blog-comments" id="blogComments"></div>';
+  template.content.querySelectorAll("img").forEach(img => {
+    img.loading = "lazy";
+    img.decoding = "async";
+  });
+  blogContent.replaceChildren(template.content);
   blogContent.scrollTop = 0;
 
   renderGiscus(id);
@@ -376,7 +405,7 @@ blogContent.addEventListener("click", (e) => {
 });
 
 // ===== MỞ / ĐÓNG CỬA SỔ =====
-function openBlogWindow(preferredId) {
+async function openBlogWindow(preferredId) {
   blogWindow.style.display = "flex";
   if (!blogWindow.style.left) {
     blogWindow.style.left = "180px";
@@ -385,11 +414,21 @@ function openBlogWindow(preferredId) {
   bringToFront(blogWindow);          // dùng chung từ docs.js
   addTaskbarBtn(blogWindow, "📖 WriteUp");
 
-  return loadBlogIndex(preferredId);
+  loadParser();
+  // Repeated clicks while the index loads should share the same download.
+  if (blogIndexRequest) {
+    await blogIndexRequest;
+    if (!preferredId || preferredId === blogLoadedId) return;
+  }
+  blogIndexRequest = loadBlogIndex(preferredId);
+  try {
+    await blogIndexRequest;
+  } finally {
+    blogIndexRequest = null;
+  }
 }
 
 writeupIcon.onclick = () => openBlogWindow();
-writeupIcon.ondblclick = writeupIcon.onclick;
 
 closeBlog.onclick = () => { blogWindow.style.display = "none"; removeTaskbarBtn(blogWindow); };
 minBlog.onclick   = () => { blogWindow.style.display = "none"; };

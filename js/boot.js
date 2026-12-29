@@ -2,11 +2,13 @@
   const boot = document.getElementById("bootScreen");
   if (!boot) return;
 
-  const SHOW_MS = 3200; // thời gian hiện boot screen
-
+  // Keep one pass of the progress bar. Count time already spent loading the page.
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || location.hash.startsWith("#project/")) {
+    boot.remove();
+    return;
+  }
   setTimeout(() => {
     boot.classList.add("boot-hide");
-    // gỡ khỏi DOM sau khi mờ xong
-    setTimeout(() => boot.remove(), 800);
-  }, SHOW_MS);
+    setTimeout(() => boot.remove(), 250);
+  }, Math.max(0, 1000 - performance.now()));
 })();

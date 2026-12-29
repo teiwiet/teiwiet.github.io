@@ -279,8 +279,11 @@ body {
     user-select: none;
 }
 /* 🦆 Con vịt chạy quanh màn hình (bấm vào được!) */
+.desktop-covered .duck, .desktop-covered .duck-bubble { display: none; }
 .duck {
     position: absolute;
+    left: 0;
+    top: 0;
     width: 64px;
     height: 64px;
     --dir: 1;
@@ -290,7 +293,10 @@ body {
     cursor: pointer;
     z-index: 5;             /* nổi trên desktop, dưới cửa sổ */
     transform: scaleX(var(--dir));
-    transition: transform 0.3s linear, left 5s linear, top 5s linear;
+    transition: transform 0.3s linear, translate 5s linear;
+}
+@supports not (translate: 0) {
+    .duck { transition: transform 0.3s linear, left 5s linear, top 5s linear; }
 }
 
 .duck-bounce {
@@ -681,7 +687,7 @@ body {
     align-items: center;
     justify-content: center;
     font-family: "MS Sans Serif", "Microsoft Sans Serif", Arial, sans-serif;
-    transition: opacity 0.8s ease;
+    transition: opacity 0.25s ease;
 }
 #bootScreen.boot-hide {
     opacity: 0;
@@ -752,18 +758,18 @@ body {
     position: absolute;
     top: 2px;
     bottom: 2px;
-    left: -40%;
+    left: 0;
     width: 40%;
     background: repeating-linear-gradient(
         90deg,
         #2e8bff 0, #2e8bff 10px,
         #0a0a0a 10px, #0a0a0a 14px
     );
-    animation: bootBar 1.6s linear infinite;
+    animation: bootBar 1s linear infinite;
 }
 @keyframes bootBar {
-    0%   { left: -40%; }
-    100% { left: 100%; }
+    0%   { transform: translateX(-100%); }
+    100% { transform: translateX(250%); }
 }
 .boot-status {
     margin-top: 12px;
