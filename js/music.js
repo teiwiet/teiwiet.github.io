@@ -35,7 +35,30 @@ const PRIORITY_ORDER = [
     "Coldplay-Everglow.mp4",
 ];
 
-let playlist = [];
+// Thứ tự các ô từ trên xuống trong music-previews.webp, độc lập với thứ tự phát.
+// Mỗi ô 168 × 126, gấp 3 lần kích thước hiển thị trong playlist.
+const PREVIEW_FILES = [
+    "Avicii-Without You.mp4",
+    "Coldplay-Yellow.mp4",
+    "Coldplay-Everglow.mp4",
+    "Avicii-Dear Boy.mp4",
+    "Avicii-Wake Me Up.mp4",
+    "Coldplay-Every Teardrop Is a Waterfall.mp4",
+    "Cá hồi hoang - 5AM.mp4",
+];
+
+function buildPlaylist(names) {
+    return [...names].sort((a, b) => {
+        const pa = PRIORITY_ORDER.indexOf(a);
+        const pb = PRIORITY_ORDER.indexOf(b);
+        if (pa !== -1 && pb !== -1) return pa - pb; // cả 2 đều ghim -> theo đúng thứ tự ghim
+        if (pa !== -1) return -1;                   // chỉ a ghim -> a lên trước
+        if (pb !== -1) return 1;                     // chỉ b ghim -> b lên trước
+        return a.localeCompare(b);          // còn lại theo alphabet
+    }).map(name => MUSIC_DIR + "/" + name);
+}
+
+let playlist = buildPlaylist(PREVIEW_FILES);
 let musicIndexLoaded = false;
 let musicIndexRequest;
 
@@ -52,7 +75,11 @@ const trackObserver = typeof IntersectionObserver === "undefined" ? null :
             trackLoaders.delete(entry.target);
             if (load) load();
         }
-    }, { root: playlistEl.parentElement, rootMargin: "60px 0px" });
+    }, {
+        root: playlistEl.parentElement,
+        // Chuẩn bị ảnh trước khoảng 6 dòng khi cuộn danh sách YouTube.
+        rootMargin: navigator.connection?.saveData ? "60px 0px" : "320px 0px"
+    });
 
 function whenTrackVisible(item, load) {
     if (!trackObserver) return load();
@@ -79,7 +106,7 @@ function formatTrackName(rawSrc) {
     return artist ? artist + " – " + title : title;
 }
 
-// ===== TỰ BẮT THUMBNAIL TỪ VIDEO =====
+// ===== ẢNH CHO VIDEO MỚI CHƯA CÓ TRONG MUSIC-PREVIEWS.WEBP =====
 // Decode one preview at a time and release the video as soon as it is drawn.
 let thumbnailQueue = Promise.resolve();
 function generateThumbnail(rawSrc, imgEl, done) {
@@ -130,9 +157,7 @@ function queueThumbnail(item, src, thumb) {
 }
 
 // ===== RENDER PLAYLIST =====
-// Chỉ xoá/vẽ lại các mục mp4 (KHÔNG đụng vào .yt-item) — playlist giờ tải bất đồng bộ
-// (chờ GitHub API) nên có thể chạy sau khi youtube.js đã chèn sẵn các bài YouTube vào
-// cùng <ul>; xoá hết innerHTML sẽ mất luôn mấy bài đó.
+// Giữ nguyên mục YouTube khi GitHub báo danh sách file đã thay đổi.
 function renderPlaylist() {
     playlistEl.querySelectorAll(".playlist-item:not(.yt-item)").forEach(el => el.remove());
     const firstYt = playlistEl.querySelector(".yt-item"); // mốc để chèn mp4 lên trước, giữ đúng thứ tự cũ
@@ -147,7 +172,18 @@ function renderPlaylist() {
         const thumb = document.createElement("img");
         thumb.className = "pl-thumb";
         thumb.alt = "";
-        thumb.src = "/pictures/CDPlayer_Icon.png";
+        const row = PREVIEW_FILES.indexOf(src.slice(MUSIC_DIR.length + 1));
+        if (row >= 0) {
+            // object-fit: cover căn ảnh theo chiều rộng, chỉ để lộ đúng một ô.
+            thumb.style.objectPosition = "center " + (100 * row / (PREVIEW_FILES.length - 1)) + "%";
+            thumb.onerror = () => {
+                thumb.onerror = null;
+                thumb.src = "/pictures/CDPlayer_Icon.png";
+            };
+            thumb.src = "/pictures/music-previews.webp";
+        } else {
+            thumb.src = "/pictures/CDPlayer_Icon.png";
+        }
 
         const meta = document.createElement("div");
         meta.className = "pl-meta";
@@ -162,7 +198,7 @@ function renderPlaylist() {
         li.onclick = () => playTrack(i);
         playlistEl.insertBefore(li, firstYt); // firstYt = null -> insertBefore hoạt động như appendChild
 
-        if (!navigator.connection?.saveData && /\.(mp4|webm)$/i.test(src)) {
+        if (row < 0 && !navigator.connection?.saveData && /\.(mp4|webm)$/i.test(src)) {
             queueThumbnail(li, src, thumb);
         }
     });
@@ -187,8 +223,6 @@ function playTrack(index) {
 async function loadMusicIndex() {
     if (musicIndexLoaded) return;
 
-    nowPlayingText.textContent = "Đang tải danh sách nhạc…";
-
     const api = "https://api.github.com/repos/" + MUSIC_REPO + "/contents/" + MUSIC_DIR;
     let files;
     try {
@@ -197,25 +231,26 @@ async function loadMusicIndex() {
         const data = await res.json();
         files = data.filter(f => f.type === "file" && MUSIC_EXT_RE.test(f.name));
     } catch (e) {
-        if (!playlistEl.querySelector(".yt-item.active")) nowPlayingText.textContent = "Không tải được danh sách nhạc";
-        console.error("Music index fetch failed:", e);
+        console.warn("Using bundled music list:", e);
         return;
     }
 
-    files.sort((a, b) => {
-        const pa = PRIORITY_ORDER.indexOf(a.name);
-        const pb = PRIORITY_ORDER.indexOf(b.name);
-        if (pa !== -1 && pb !== -1) return pa - pb; // cả 2 đều ghim -> theo đúng thứ tự ghim
-        if (pa !== -1) return -1;                   // chỉ a ghim -> a lên trước
-        if (pb !== -1) return 1;                     // chỉ b ghim -> b lên trước
-        return a.name.localeCompare(b.name);          // còn lại theo alphabet
-    });
-    playlist = files.map(f => MUSIC_DIR + "/" + f.name);
+    const updated = buildPlaylist(files.map(f => f.name));
     musicIndexLoaded = true;
+    if (updated.length === playlist.length && updated.every((src, i) => src === playlist[i])) return;
 
+    // Vẫn giữ đúng bài đang phát nếu GitHub vừa thêm hoặc đổi thứ tự file.
+    loadedIndex = updated.indexOf(playlist[loadedIndex]);
+    currentIndex = Math.max(0, loadedIndex);
+    playlist = updated;
     renderPlaylist();
     if (playlistEl.querySelector(".yt-item.active")) return;
-    if (!playlist.length) {
+    if (loadedIndex >= 0) {
+        setActiveTrack(loadedIndex);
+    } else if (!playlist.length) {
+        videoPlayer.pause();
+        videoPlayer.removeAttribute("src");
+        videoPlayer.load();
         nowPlayingText.textContent = "Chưa có file nhạc nào trong /" + MUSIC_DIR;
     } else if (musicWindow.style.display !== "none") {
         playTrack(0);
@@ -253,6 +288,7 @@ function loadVideo(index) {
 
 // ===== OPEN WINDOW =====
 function openMusicWindow() {
+    const wasHidden = musicWindow.style.display === "none";
     musicWindow.style.display = "flex";
     musicWindow.style.top = "120px";
     musicWindow.style.left = "120px";
@@ -268,9 +304,8 @@ function openMusicWindow() {
         script.onerror = () => script.remove();
         document.head.appendChild(script);
     }
-    if (musicIndexLoaded) {
-        if (playlist.length) playTrack(0);
-    } else if (!musicIndexRequest) {
+    if (wasHidden && playlist.length) playTrack(0);
+    if (!musicIndexLoaded && !musicIndexRequest) {
         musicIndexRequest = loadMusicIndex().finally(() => { musicIndexRequest = null; });
     }
 }
@@ -285,6 +320,8 @@ closeMusic.onclick = () => {
 };
 
 // ===== DESKTOP ICON =====
+// Chuẩn bị sẵn cả 7 ảnh bằng một file nhỏ. Chỉ nạp video khi mở Music.
+renderPlaylist();
 musicDesktopIcon.onclick = openMusicWindow;
 
 // ===== PLAYER CONTROLS =====

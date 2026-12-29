@@ -5,8 +5,6 @@ const minCV = document.getElementById("minCV");
 const maxCV = document.getElementById("maxCV");
 
 aboutIcon.onclick = () => {
-  const frame = cvWindow.querySelector("iframe");
-  if (!frame.hasAttribute("src")) frame.src = frame.dataset.src;
   cvWindow.style.display = "flex";
 
   if (!cvWindow.style.left) {
