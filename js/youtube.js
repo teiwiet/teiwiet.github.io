@@ -93,7 +93,7 @@
     li.className = "playlist-item yt-item";
     li.dataset.yt = id;
     li.innerHTML =
-      '<img class="pl-thumb" alt="" decoding="async">' +
+      '<img class="pl-thumb" alt="" decoding="async" fetchpriority="low">' +
       '<div class="pl-meta">' +
       '<span class="pl-name">' +
       (t.title || "YouTube video") +
@@ -103,7 +103,7 @@
       "</span>" +
       "</div>";
     // Chuẩn bị trình phát khi trỏ vào bài, chỉ chọn video sau cú bấm.
-    if (!navigator.connection?.saveData) {
+    if (!limitMusicData()) {
       li.addEventListener("pointerenter", loadYouTubeApi);
     }
     li.onclick = () => playYT(idx);
@@ -120,6 +120,7 @@
     fetch(
       "https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=" +
         t.id,
+      { priority: "low" },
     )
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -151,6 +152,7 @@
     curYt = (i + ytTracks.length) % ytTracks.length;
     const t = ytTracks[curYt];
     ytMode = true;
+    if (navigator.mediaSession) navigator.mediaSession.metadata = null;
     try {
       videoPlayer.pause();
     } catch (e) {}

@@ -130,6 +130,7 @@ body {
 }
 
 .video-wrapper {
+    cursor: default;
     width: 100%;
     flex: 1;
     min-height: 200px;
@@ -148,6 +149,17 @@ body {
     display: block;
     -webkit-user-drag: none;
     user-select: none;
+}
+
+/* Chromium can set an inline cursor when the native controls fade out. */
+#videoPlayer {
+    cursor: pointer !important;
+}
+#videoPlayer::-webkit-media-controls-overlay-enclosure {
+    cursor: pointer !important;
+}
+#videoPlayer::-webkit-media-controls-enclosure {
+    cursor: default !important;
 }
 
 .video-controls {
