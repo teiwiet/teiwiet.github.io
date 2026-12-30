@@ -148,13 +148,62 @@ function clearPreparedVideos() {
     preparedVideos.clear();
 }
 
+// Khung phát không bị thay khi chuyển bài. Dùng lại thanh điều khiển gốc,
+// kể cả khi trỏ vào vùng đen hai bên video.
+const videoFrame = document.querySelector("#musicWindow .video-wrapper");
+const hoverControls = matchMedia("(hover: hover) and (pointer: fine)");
+let controlsTimer;
+let pointerY;
+
+function showVideoControls() {
+    clearTimeout(controlsTimer);
+    if (!videoPlayer.controls) videoPlayer.controls = true;
+}
+
+function scheduleControlsHide(event) {
+    if (event?.type === "pointerleave") {
+        pointerY = undefined;
+        if (!videoPlayer.controls) return;
+    } else if (event) {
+        pointerY = event.clientY;
+    }
+    showVideoControls();
+    const player = videoPlayer;
+    if (!hoverControls.matches || player.paused || player.videoHeight === 0 ||
+        player.style.display === "none" || document.fullscreenElement ||
+        (event?.pointerType && event.pointerType !== "mouse") || event?.buttons) return;
+
+    controlsTimer = setTimeout(() => {
+        if (player !== videoPlayer || player.paused || player.style.display === "none" ||
+            document.fullscreenElement || player.matches(":focus-visible")) return;
+        // Không ẩn lúc người dùng đang chọn âm lượng hoặc tua.
+        if (pointerY != null && pointerY >= player.getBoundingClientRect().bottom - 72) return;
+        player.controls = false;
+    }, 2200);
+}
+
+videoFrame.addEventListener("pointerenter", scheduleControlsHide);
+videoFrame.addEventListener("pointermove", scheduleControlsHide);
+videoFrame.addEventListener("pointerleave", scheduleControlsHide);
+videoFrame.addEventListener("pointerdown", showVideoControls);
+videoFrame.addEventListener("focusin", showVideoControls);
+videoFrame.addEventListener("keydown", showVideoControls);
+hoverControls.addEventListener("change", showVideoControls);
+document.addEventListener("fullscreenchange", showVideoControls);
+
 function bindPlayer(player) {
+    player.tabIndex = 0;
     player.addEventListener("canplay", () => {
         // Hạn chế tải tiếp các bài chờ khi đã có đủ dữ liệu để bắt đầu.
         if (player !== videoPlayer) player.preload = "metadata";
     });
     player.addEventListener("playing", () => {
-        if (player === videoPlayer && !player.paused) updateMusicMetadata();
+        if (player !== videoPlayer || player.paused) return;
+        scheduleControlsHide();
+        updateMusicMetadata();
+    });
+    player.addEventListener("pause", () => {
+        if (player === videoPlayer) showVideoControls();
     });
     player.addEventListener("ended", () => {
         if (player === videoPlayer && player.ended && player.style.display !== "none") {
@@ -185,6 +234,7 @@ function preparePlaylistVideos() {
 }
 
 function switchVideo(rawSrc) {
+    showVideoControls();
     const old = videoPlayer;
     const oldSrc = playlist[loadedIndex];
     const prepared = preparedVideos.get(rawSrc);
@@ -204,6 +254,7 @@ function switchVideo(rawSrc) {
     prepared.volume = old.volume;
     prepared.muted = old.muted;
     prepared.playbackRate = old.playbackRate;
+    prepared.controls = true;
     prepared.preload = "auto";
     old.removeAttribute("id");
     prepared.id = "videoPlayer";
@@ -442,6 +493,7 @@ function openMusicWindow() {
 // ===== CLOSE WINDOW =====
 closeMusic.onclick = () => {
     musicWindow.style.display = "none";
+    showVideoControls();
     clearPreparedVideos();
     videoPlayer.pause();
     if (navigator.mediaSession) navigator.mediaSession.metadata = null;

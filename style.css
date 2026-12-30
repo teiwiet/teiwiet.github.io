@@ -162,6 +162,13 @@ body {
     cursor: default !important;
 }
 
+@media (hover: hover) and (pointer: fine) {
+    .video-wrapper:hover #videoPlayer[controls]:not(:fullscreen)::-webkit-media-controls-panel {
+        opacity: 1 !important;
+        pointer-events: auto;
+    }
+}
+
 .video-controls {
     display: flex;
     gap: 6px;
