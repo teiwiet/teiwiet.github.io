@@ -213,9 +213,12 @@ function setActiveTrack(index) {
 
 // ===== CHỌN & PHÁT 1 BÀI BẤT KỲ =====
 function playTrack(index) {
+    if (!playlist[index]) return;
+    const replay = index === loadedIndex && !videoPlayer.error;
     currentIndex = index;
-    loadVideo(index);            // no-op nếu bài đã nạp sẵn
-    videoPlayer.currentTime = 0; // bấm chọn thì luôn phát lại từ đầu
+    loadVideo(index);
+    // Chỉ tua về đầu khi phát lại. Giữ nguyên bộ đệm nếu video đã chờ ở giây 0.
+    if (replay && videoPlayer.currentTime !== 0) videoPlayer.currentTime = 0;
     videoPlayer.play().catch(err => console.log("Play blocked:", err));
 }
 
@@ -262,29 +265,41 @@ async function loadMusicIndex() {
 
 // ===== LOAD VIDEO =====
 function loadVideo(index) {
-    if (!playlist.length) return;
-
-    // đã nạp đúng bài này rồi -> giữ nguyên buffer, không tải lại
-    if (index === loadedIndex) {
-        setActiveTrack(index);
-        return;
-    }
-
     const rawSrc = playlist[index];
-    const src = encodeURI(rawSrc);
-
-    videoPlayer.pause();
-    videoPlayer.src = src;
-    videoPlayer.load();
-    videoPlayer.currentTime = 0;
-    videoPlayer.volume = volumeSlider.value || 0.5;
+    if (!rawSrc) return;
+    if (index !== loadedIndex || videoPlayer.error) {
+        videoPlayer.pause();
+        loadedIndex = index;
+        videoPlayer.src = encodeURI(rawSrc);
+        videoPlayer.volume = volumeSlider.value || 0.5;
+    }
 
     nowPlayingText.textContent = "Now Playing – " + formatTrackName(rawSrc);
     setActiveTrack(index);
-    loadedIndex = index;
-
-    console.log("Loaded:", src);
 }
+
+// Dùng chính trình phát để giữ bộ đệm. Không phát âm thanh trước khi bấm.
+function prepareFirstTrack() {
+    const connection = navigator.connection;
+    if (loadedIndex !== -1 || musicIndexLoaded || document.hidden || connection?.saveData ||
+        connection?.effectiveType === "2g" || connection?.effectiveType === "slow-2g") return;
+    videoPlayer.preload = "auto";
+    loadVideo(0);
+}
+
+// Nhường đường truyền cho trang trước. Nếu khách sắp bấm Music thì chuẩn bị ngay.
+window.addEventListener("load", prepareFirstTrack, { once: true });
+musicDesktopIcon.addEventListener("pointerenter", prepareFirstTrack);
+musicDesktopIcon.addEventListener("pointerdown", prepareFirstTrack);
+musicDesktopIcon.addEventListener("focusin", prepareFirstTrack);
+document.addEventListener("visibilitychange", () => {
+    if (document.readyState === "complete") prepareFirstTrack();
+});
+videoPlayer.addEventListener("canplay", () => {
+    if (videoPlayer.paused && musicWindow.style.display === "none") {
+        videoPlayer.preload = "metadata";
+    }
+});
 
 // ===== OPEN WINDOW =====
 function openMusicWindow() {
@@ -297,6 +312,7 @@ function openMusicWindow() {
     bringToFront(musicWindow);
     addTaskbarBtn(musicWindow, "🎵 Music");
 
+    if (wasHidden && playlist.length) playTrack(0);
     if (!document.getElementById("youtubePlaylist")) {
         const script = document.createElement("script");
         script.id = "youtubePlaylist";
@@ -304,7 +320,6 @@ function openMusicWindow() {
         script.onerror = () => script.remove();
         document.head.appendChild(script);
     }
-    if (wasHidden && playlist.length) playTrack(0);
     if (!musicIndexLoaded && !musicIndexRequest) {
         musicIndexRequest = loadMusicIndex().finally(() => { musicIndexRequest = null; });
     }
@@ -314,13 +329,13 @@ function openMusicWindow() {
 closeMusic.onclick = () => {
     musicWindow.style.display = "none";
     videoPlayer.pause();
-    videoPlayer.currentTime = 0;
+    if (videoPlayer.readyState > 0) videoPlayer.currentTime = 0;
 
     removeTaskbarBtn(musicWindow);
 };
 
 // ===== DESKTOP ICON =====
-// Chuẩn bị sẵn cả 7 ảnh bằng một file nhỏ. Chỉ nạp video khi mở Music.
+// Chuẩn bị sẵn cả 7 ảnh bằng một file nhỏ.
 renderPlaylist();
 musicDesktopIcon.onclick = openMusicWindow;
 
@@ -338,8 +353,7 @@ volumeSlider.oninput = (e) => {
 nextBtn.onclick = () => {
     if (!playlist.length) return;
     if (window.loopMode) {
-        videoPlayer.currentTime = 0;
-        videoPlayer.play().catch(() => {});
+        playTrack(currentIndex);
         return;
     }
     if (window.shuffleMode && playlist.length > 1) {
@@ -350,16 +364,14 @@ nextBtn.onclick = () => {
         currentIndex++;
         if (currentIndex >= playlist.length) currentIndex = 0;
     }
-    loadVideo(currentIndex);
-    videoPlayer.play();
+    playTrack(currentIndex);
 };
 
 prevBtn.onclick = () => {
     if (!playlist.length) return;
     currentIndex--;
     if (currentIndex < 0) currentIndex = playlist.length - 1;
-    loadVideo(currentIndex);
-    videoPlayer.play();
+    playTrack(currentIndex);
 };
 
 // ===== SHUFFLE / LOOP TOGGLE =====

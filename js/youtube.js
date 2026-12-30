@@ -102,6 +102,10 @@
       (t.artist || "YouTube") +
       "</span>" +
       "</div>";
+    // Chuẩn bị trình phát khi trỏ vào bài, chỉ chọn video sau cú bấm.
+    if (!navigator.connection?.saveData) {
+      li.addEventListener("pointerenter", loadYouTubeApi);
+    }
     li.onclick = () => playYT(idx);
     playlistEl.appendChild(li);
     t._li = li;
