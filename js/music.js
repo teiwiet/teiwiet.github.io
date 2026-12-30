@@ -4,7 +4,7 @@ const musicWindow = document.getElementById("musicWindow");
 const closeMusic = document.getElementById("closeMusic");
 
 
-const videoPlayer = document.getElementById("videoPlayer");
+let videoPlayer = document.getElementById("videoPlayer");
 const nowPlayingText = document.getElementById("nowPlayingText");
 
 const playBtn = document.getElementById("playBtn");
@@ -122,16 +122,103 @@ const albumCovers = new Map([
     ["Avicii-Wake Me Up.mp4", "Avicii-Wake Me Up.png"],
 ]);
 
-if (navigator.mediaSession && typeof MediaMetadata !== "undefined") {
-    videoPlayer.addEventListener("playing", () => {
-        const src = playlist[loadedIndex];
-        if (!src || videoPlayer.paused) return;
-        const cover = albumCovers.get(src.slice(MUSIC_DIR.length + 1));
-        const artwork = cover && !limitMusicData()
-            ? [{ src: "/pictures/music-covers/" + encodeURIComponent(cover), sizes: "1280x720" }]
-            : [];
-        navigator.mediaSession.metadata = new MediaMetadata({ ...parseTrack(src), artwork });
+function updateMusicMetadata() {
+    if (!navigator.mediaSession || typeof MediaMetadata === "undefined") return;
+    const src = playlist[loadedIndex];
+    if (!src) return;
+    const cover = albumCovers.get(src.slice(MUSIC_DIR.length + 1));
+    const artwork = cover && !limitMusicData()
+        ? [{ src: "/pictures/music-covers/" + encodeURIComponent(cover), sizes: "1280x720" }]
+        : [];
+    navigator.mediaSession.metadata = new MediaMetadata({ ...parseTrack(src), artwork });
+}
+
+// Mỗi file có một video tạm dừng ở giây 0. Khi chọn bài, dùng lại chính
+// phần tử đã nạp để giữ cả bộ đệm lẫn khung hình đầu tiên.
+const preparedVideos = new Map();
+
+function releaseVideo(player) {
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+}
+
+function clearPreparedVideos() {
+    preparedVideos.forEach(releaseVideo);
+    preparedVideos.clear();
+}
+
+function bindPlayer(player) {
+    player.addEventListener("canplay", () => {
+        // Hạn chế tải tiếp các bài chờ khi đã có đủ dữ liệu để bắt đầu.
+        if (player !== videoPlayer) player.preload = "metadata";
     });
+    player.addEventListener("playing", () => {
+        if (player === videoPlayer && !player.paused) updateMusicMetadata();
+    });
+    player.addEventListener("ended", () => {
+        if (player === videoPlayer && player.ended && player.style.display !== "none") {
+            nextBtn.onclick();
+        }
+    });
+    player.addEventListener("error", () => {
+        // Lỗi khi nạp trước: để lần bấm sau tải lại từ nguồn.
+        for (const [src, entry] of preparedVideos) {
+            if (entry === player) preparedVideos.delete(src);
+        }
+    });
+}
+
+function preparePlaylistVideos() {
+    if (musicWindow.style.display === "none" || document.hidden || limitMusicData()) return;
+    for (const src of playlist) {
+        if (src === playlist[loadedIndex] || preparedVideos.has(src)) continue;
+        const player = document.createElement("video");
+        player.playsInline = true;
+        player.controls = true;
+        player.muted = true;
+        player.preload = "auto";
+        bindPlayer(player);
+        preparedVideos.set(src, player);
+        player.src = encodeURI(src);
+    }
+}
+
+function switchVideo(rawSrc) {
+    const old = videoPlayer;
+    const oldSrc = playlist[loadedIndex];
+    const prepared = preparedVideos.get(rawSrc);
+    const pinned = document.fullscreenElement === old || document.pictureInPictureElement === old ||
+        old.webkitDisplayingFullscreen;
+    old.pause();
+    preparedVideos.delete(rawSrc);
+
+    // Chưa kịp nạp, đang tiết kiệm dữ liệu hoặc đang toàn màn hình/PiP.
+    if (!prepared || prepared.error || pinned) {
+        if (prepared) releaseVideo(prepared);
+        old.src = encodeURI(rawSrc);
+        if (!oldSrc) old.volume = volumeSlider.value || 0.5;
+        return;
+    }
+
+    prepared.volume = old.volume;
+    prepared.muted = old.muted;
+    prepared.playbackRate = old.playbackRate;
+    prepared.preload = "auto";
+    old.removeAttribute("id");
+    prepared.id = "videoPlayer";
+    videoPlayer = prepared;
+    old.replaceWith(prepared);
+
+    // Bài vừa nghe cũng sẵn sàng nếu người dùng chọn lại.
+    if (oldSrc && !old.error && !limitMusicData()) {
+        old.muted = true;
+        old.preload = "metadata";
+        if (old.currentTime !== 0) old.currentTime = 0;
+        preparedVideos.set(oldSrc, old);
+    } else {
+        releaseVideo(old);
+    }
 }
 
 // ===== ẢNH CHO VIDEO MỚI CHƯA CÓ TRONG MUSIC-PREVIEWS.WEBP =====
@@ -277,7 +364,13 @@ async function loadMusicIndex() {
     loadedIndex = updated.indexOf(playlist[loadedIndex]);
     currentIndex = Math.max(0, loadedIndex);
     playlist = updated;
+    for (const [src, player] of preparedVideos) {
+        if (playlist.includes(src)) continue;
+        preparedVideos.delete(src);
+        releaseVideo(player);
+    }
     renderPlaylist();
+    preparePlaylistVideos();
     if (playlistEl.querySelector(".yt-item.active")) return;
     if (loadedIndex >= 0) {
         setActiveTrack(loadedIndex);
@@ -299,10 +392,8 @@ function loadVideo(index) {
     const rawSrc = playlist[index];
     if (!rawSrc) return;
     if (index !== loadedIndex || videoPlayer.error) {
-        videoPlayer.pause();
+        switchVideo(rawSrc);
         loadedIndex = index;
-        videoPlayer.src = encodeURI(rawSrc);
-        videoPlayer.volume = volumeSlider.value || 0.5;
     }
 
     nowPlayingText.textContent = "Now Playing – " + formatTrackName(rawSrc);
@@ -317,7 +408,10 @@ function prepareFirstTrack() {
 }
 
 // music.js chạy với defer. Nạp bài đầu ngay, không chờ ảnh nền và CV tải xong.
-document.addEventListener("visibilitychange", prepareFirstTrack);
+document.addEventListener("visibilitychange", () => {
+    prepareFirstTrack();
+    preparePlaylistVideos();
+});
 
 // ===== OPEN WINDOW =====
 function openMusicWindow() {
@@ -331,6 +425,7 @@ function openMusicWindow() {
     addTaskbarBtn(musicWindow, "🎵 Music");
 
     if (wasHidden && playlist.length) playTrack(0);
+    preparePlaylistVideos();
     if (!document.getElementById("youtubePlaylist")) {
         const script = document.createElement("script");
         script.id = "youtubePlaylist";
@@ -347,6 +442,7 @@ function openMusicWindow() {
 // ===== CLOSE WINDOW =====
 closeMusic.onclick = () => {
     musicWindow.style.display = "none";
+    clearPreparedVideos();
     videoPlayer.pause();
     if (navigator.mediaSession) navigator.mediaSession.metadata = null;
     if (videoPlayer.readyState > 0) videoPlayer.currentTime = 0;
@@ -356,6 +452,7 @@ closeMusic.onclick = () => {
 
 // ===== DESKTOP ICON =====
 // Chuẩn bị sẵn cả 7 ảnh bằng một file nhỏ.
+bindPlayer(videoPlayer);
 renderPlaylist();
 prepareFirstTrack();
 musicDesktopIcon.onclick = openMusicWindow;
@@ -405,20 +502,6 @@ shuffleBtn.onclick = () => {
     window.shuffleMode = !window.shuffleMode;
     shuffleBtn.classList.toggle("active", window.shuffleMode);
 };
-
-// ===== AUTO NEXT =====
-videoPlayer.addEventListener("ended", () => {
-    nextBtn.onclick();
-});
-
-// ===== DEBUG =====
-videoPlayer.addEventListener("error", () => {
-    console.error("VIDEO ERROR:", videoPlayer.error);
-});
-
-videoPlayer.addEventListener("loadeddata", () => {
-    console.log("READY:", videoPlayer.src);
-});
 
 const minMusic = document.getElementById("minMusic");
 const maxMusic = document.getElementById("maxMusic");

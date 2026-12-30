@@ -30,7 +30,7 @@
  ];
   // ====================================================
 
-  const videoPlayer = document.getElementById("videoPlayer");
+  // videoPlayer dùng chung với music.js vì phần tử đang phát thay đổi theo bài.
   const playlistEl = document.getElementById("playlist");
   const nowPlaying = document.getElementById("nowPlayingText");
   const volumeSlider = document.getElementById("volumeSlider");
@@ -102,10 +102,6 @@
       (t.artist || "YouTube") +
       "</span>" +
       "</div>";
-    // Chuẩn bị trình phát khi trỏ vào bài, chỉ chọn video sau cú bấm.
-    if (!limitMusicData()) {
-      li.addEventListener("pointerenter", loadYouTubeApi);
-    }
     li.onclick = () => playYT(idx);
     playlistEl.appendChild(li);
     t._li = li;
@@ -221,6 +217,7 @@
           }
         },
         onStateChange: function (e) {
+          if (!ytMode) return;
           if (e.data === YT.PlayerState.ENDED) {
             combinedNext();
             return;
@@ -341,6 +338,9 @@
       if (ytMode) exitYT();
       if (_close) _close();
     };
+  // Khởi tạo sẵn trình phát khi mở Music, chưa chọn hay phát video YouTube.
+  if (!limitMusicData() && musicWindow.style.display !== "none") loadYouTubeApi();
+
   /* ---------- KHỞI TẠO: đọc mảng, render hết ---------- */
   YOUTUBE_TRACKS.forEach((e) => {
     const url = typeof e === "string" ? e : (e && e.url) || "";
